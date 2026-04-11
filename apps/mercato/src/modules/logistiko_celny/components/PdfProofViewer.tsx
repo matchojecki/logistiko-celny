@@ -181,6 +181,7 @@ export default function PdfProofViewer({
     let cancelled = false
 
     async function renderPage() {
+      setError(null)
       try {
         const pdfjsLib = await import('pdfjs-dist')
 

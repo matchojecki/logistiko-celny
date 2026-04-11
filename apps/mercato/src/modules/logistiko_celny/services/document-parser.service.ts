@@ -20,7 +20,14 @@ Language handling:
 - Company names, vessel names: transliterate to Latin script, do not translate
 - Port names: use standard English name (e.g., Shanghai, Gdynia, Hamburg)
 - Product descriptions: translate to English, preserving technical specifications and model numbers
-- Preserve original numbers, codes, dates, identifiers, and currency codes exactly as-is`
+- Preserve original numbers, codes, dates, identifiers, and currency codes exactly as-is
+Source verification:
+- At the end of your JSON response, include a "_sourceQuotes" object
+- For each top-level field you extracted (not productLines), add an entry mapping field name to { "quote": "...", "page": N }
+- "quote" must be the EXACT verbatim text snippet from the document that you read to extract that value — copy it character for character
+- "page" is the 1-based page number where that text appears
+- If a field is null (not found), do NOT include it in _sourceQuotes
+- Do NOT include _sourceQuotes entries for the productLines array`
 
 const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as JSON:
 {
@@ -59,7 +66,10 @@ const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as
       "measurementCbm": number | null,
       "hsCodeFromInvoice": string | null
     }
-  ]
+  ],
+  "_sourceQuotes": {
+    "[fieldName]": { "quote": "exact verbatim text from document", "page": 1 }
+  }
 }
 Notes:
 - "notifyParty": extract the notify party name and address; if "Same as Consignee", write that verbatim
@@ -110,7 +120,10 @@ const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
       "hsCodeFromInvoice": string | null,
       "incoterms": string | null
     }
-  ]
+  ],
+  "_sourceQuotes": {
+    "[fieldName]": { "quote": "exact verbatim text from document", "page": 1 }
+  }
 }
 Notes:
 - "buyerName": the buyer/purchaser (may be labeled "Buyer", "Sold To", "Purchaser"); distinct from consignee
@@ -149,7 +162,10 @@ const PACKING_LIST_PROMPT = `Extract from this Packing List and return as JSON:
       "grossWeightKg": number | null,
       "measurementCbm": number | null
     }
-  ]
+  ],
+  "_sourceQuotes": {
+    "[fieldName]": { "quote": "exact verbatim text from document", "page": 1 }
+  }
 }
 Notes:
 - "buyerName": the buyer/purchaser if listed (may be labeled "Buyer", "Sold To")

@@ -78,7 +78,20 @@ For each product line:
   - Product descriptions translated while preserving technical specs
   - Numbers, codes, dates, and identifiers preserved exactly
 
-### 5. Export
+### 6. Interactive PDF Proof Mode
+A split-view verification system for customs compliance auditing:
+- The **Parsed Data** tab shows extracted data on the left (55%) and a PDF viewer on the right (45%)
+- Every extracted field includes a **source quote** — the exact verbatim text Gemini read from the document, shown as a monospace snippet below the value with page number
+- Clicking the magnifying glass icon on any field:
+  - Switches the PDF viewer to the correct document (B/L, Invoice, or Packing List)
+  - Navigates to the correct page
+  - Highlights the matching text with a blue pulsing overlay
+- **Text highlighting**: pdf.js renders pages to canvas, then uses `getTextContent()` to extract text layer positions. Source quotes are matched using fuzzy text search (normalized whitespace, word matching fallback). Matching text items get highlight overlays positioned absolutely over the canvas.
+- **Scanned PDF detection**: If `getTextContent()` returns fewer than 5 text items, the viewer shows a "Scanned document" notice. The source quote is still shown as a text banner overlay, and extraction works because Gemini handles scanned PDFs natively via vision.
+- **On-demand loading**: PDF base64 data is only fetched when the user opens the Parsed Data tab, and cached per document in component state
+- **Backward compatible**: Old parsed data without source quotes renders the table normally without verify buttons
+
+### 7. Export
 Export shipment data as structured JSON or **WinSAD CSV** (the format Polish customs brokers actually use).
 
 ---
@@ -88,11 +101,11 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 ### Stats
 | Metric | Count |
 |--------|-------|
-| Source files | 39 |
-| Lines of code (excl. tests) | 6,100+ |
-| Test lines | 1,850+ |
-| Unit tests | 202 (all passing) |
-| API routes | 10 |
+| Source files | 41 |
+| Lines of code (excl. tests) | 7,450+ |
+| Test lines | 2,220+ |
+| Unit tests | 206 (all passing) |
+| API routes | 11 |
 | UI pages | 2 |
 | UI components | 8 |
 | MikroORM entities | 4 |
@@ -104,19 +117,19 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 logistiko_celny/
 ├── data/           # 4 entities + validators
 ├── services/       # DocumentParser, ConsistencyChecker, Isztar4, batch-utils
-├── api/            # 10 REST endpoints with OpenAPI specs
+├── api/            # 11 REST endpoints with OpenAPI specs
 ├── backend/        # List page + detail page (5 tabs)
-├── components/     # 8 React components (incl. TariffTreeView)
+├── components/     # 8 React components (incl. TariffTreeView, PdfProofViewer)
 ├── migrations/     # PostgreSQL migrations
 ├── seed/           # Demo data seeder
-├── __tests__/      # 202 unit tests across 4 files
+├── __tests__/      # 206 unit tests across 4 files
 └── index/di/acl/setup/cli  # Module scaffolding
 ```
 
 ### External Integrations
 
 **Google Gemini AI** (`gemini-3.1-flash-lite-preview`)
-- PDF parsing: sends base64 PDF as inline data, structured JSON extraction (30+ fields per document type)
+- PDF parsing: sends base64 PDF as inline data, structured JSON extraction (30+ fields per document type) with source quotes for verification
 - Document type detection: identifies B/L vs Invoice vs Packing List from content
 - HS chapter identification: identifies 1-3 plausible chapters for a product description
 - Tariff tree navigation: navigates the real ISZTAR4 tariff tree to pick a 10-digit code
@@ -127,6 +140,11 @@ logistiko_celny/
 - Live tariff data lookup by 10-digit CN code
 - Returns duty rates, supplementary units, non-tariff measures
 - No authentication required, public REST API
+
+**pdfjs-dist** (Mozilla's PDF.js)
+- Client-side PDF rendering to canvas for the Proof Mode viewer
+- Text layer extraction via `getTextContent()` for source quote highlighting
+- CDN-hosted worker for background PDF processing
 
 ### Data Model
 
@@ -284,6 +302,15 @@ The UI shows the full tariff tree as a recursive, collapsible component with:
 
 **Solution**: Added language handling rules to the Gemini system instruction for document parsing. The rules translate field values to English, transliterate company/vessel names to Latin script without translation, use standard English port names, and preserve all numeric identifiers exactly. This is a prompt-only change — no code modification needed, but it ensures downstream consistency checks and HS classification work correctly regardless of source document language.
 
+### 16. Interactive PDF Proof Mode
+
+**Problem**: Customs brokers need to verify that AI-extracted data actually matches what's in the source documents. Showing extracted values in a table is useful, but without proof of provenance, the broker must manually open each PDF and hunt for the relevant text — defeating the automation purpose.
+
+**Solution**: A three-part approach:
+1. **Source quotes from Gemini**: Added `_sourceQuotes` to the extraction prompt — a parallel map of field names to `{ "quote": "exact verbatim text", "page": N }`. Stored in the existing JSONB `extracted` column alongside field values. No schema migration needed, fully backward compatible — old data without quotes renders normally.
+2. **PDF viewer component**: `PdfProofViewer` uses `pdfjs-dist` to render PDFs client-side. Dynamic import avoids SSR issues. The CDN-hosted worker handles PDF rendering. Canvas-based rendering with text layer extraction via `getTextContent()` for highlight positioning.
+3. **Text highlight matching**: Source quotes are matched against text items using normalized whitespace comparison with word-matching fallback. Highlight rectangles are positioned as absolute divs over the canvas using PDF coordinate transforms. Scanned documents (< 5 text items) show a fallback banner with the quote text.
+
 ---
 
 ## Key Technical Decisions
@@ -315,7 +342,8 @@ Port names, company names, and vessel names come from different documents author
 - **OpenAPI docs**: All 10 routes have full OpenAPI specifications
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
-- **202 unit tests**: Covering parsing, consistency checks (19 cross-checks), batch grouping edge cases, weight merging, tariff tree traversal
+- **PDF proof mode**: Every extracted field linked to source text in the original PDF with visual verification
+- **206 unit tests**: Covering parsing (incl. source quotes), consistency checks (19 cross-checks), batch grouping edge cases, weight merging, tariff tree traversal
 - **Clean build**: TypeScript strict mode, no warnings
 
 ---

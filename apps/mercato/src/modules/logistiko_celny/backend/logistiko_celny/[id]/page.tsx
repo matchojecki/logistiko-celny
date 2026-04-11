@@ -7,6 +7,7 @@ import ConsistencyReport from '../../../components/ConsistencyReport'
 import HsClassificationPanel from '../../../components/HsClassificationPanel'
 import DocumentUploadForm from '../../../components/DocumentUploadForm'
 import ProductLinesSummary from '../../../components/ProductLinesSummary'
+import PdfProofViewer from '../../../components/PdfProofViewer'
 
 interface ParsedDocumentData {
   id: string
@@ -127,6 +128,9 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
   const [data, setData] = React.useState<ShipmentDetail | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [activeTab, setActiveTab] = React.useState<'documents' | 'products' | 'parsed' | 'consistency' | 'hs'>('products')
+  const [proofDocId, setProofDocId] = React.useState<string | null>(null)
+  const [highlightQuote, setHighlightQuote] = React.useState<string | null>(null)
+  const [highlightPage, setHighlightPage] = React.useState<number | null>(null)
 
   const loadData = React.useCallback(async () => {
     if (!shipmentId) return
@@ -157,6 +161,19 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
     const url = `/api/logistiko_celny/customs/shipments/${shipmentId}/export${format ? `?format=${format}` : ''}`
     window.open(url, '_blank')
   }
+
+  const handleVerify = (docId: string, quote: string, page: number) => {
+    setProofDocId(docId)
+    setHighlightQuote(quote)
+    setHighlightPage(page)
+  }
+
+  // Auto-select first document for proof viewer when switching to parsed tab
+  React.useEffect(() => {
+    if (activeTab === 'parsed' && !proofDocId && data?.documents.length) {
+      setProofDocId(data.documents[0].id)
+    }
+  }, [activeTab, proofDocId, data?.documents])
 
   if (loading && !data) {
     return (
@@ -250,7 +267,30 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
         )}
 
         {activeTab === 'parsed' && (
-          <ParsedDataView documents={documents} />
+          <div className="flex gap-4" style={{ minHeight: '600px' }}>
+            <div className="flex-1 min-w-0 overflow-auto">
+              <ParsedDataView
+                documents={documents}
+                onVerify={handleVerify}
+              />
+            </div>
+            {documents.length > 0 && (
+              <div className="w-[45%] shrink-0">
+                <PdfProofViewer
+                  shipmentId={shipmentId}
+                  documents={documents.map((d) => ({ id: d.id, documentType: d.documentType, fileName: d.fileName }))}
+                  activeDocId={proofDocId}
+                  onDocChange={(docId) => {
+                    setProofDocId(docId)
+                    setHighlightQuote(null)
+                    setHighlightPage(null)
+                  }}
+                  highlightQuote={highlightQuote}
+                  highlightPage={highlightPage}
+                />
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === 'consistency' && (

@@ -213,3 +213,28 @@ export const exportOpenApi: OpenApiRouteDoc = {
     },
   },
 }
+
+export const documentFileOpenApi: OpenApiRouteDoc = {
+  summary: 'Get document PDF file data',
+  methods: {
+    GET: {
+      summary: 'Get PDF file data for a parsed document',
+      description: 'Returns the base64-encoded PDF file data for visual proof verification.',
+      responses: [
+        {
+          status: 200,
+          description: 'Document file data',
+          schema: z.object({
+            fileData: z.string(),
+            fileName: z.string(),
+            documentType: z.string(),
+          }),
+        },
+      ],
+      errors: [
+        { status: 404, description: 'Document not found', schema: errorSchema },
+        { status: 401, description: 'Unauthorized', schema: errorSchema },
+      ],
+    },
+  },
+}

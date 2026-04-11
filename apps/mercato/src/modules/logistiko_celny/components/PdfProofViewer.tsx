@@ -253,8 +253,16 @@ export default function PdfProofViewer({
           if (rects.length > 0 && containerRef.current) {
             const scrollContainer = containerRef.current
             const firstRect = rects[0]
-            const targetY = firstRect.top - scrollContainer.clientHeight / 3
-            setTimeout(() => scrollContainer.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' }), 50)
+            // Account for notices/overlays above the canvas wrapper
+            const canvasWrapperTop = canvasRef.current?.parentElement?.offsetTop ?? 0
+            // Center the highlight in the visible area (both axes for zoom support)
+            const targetX = firstRect.left + firstRect.width / 2 - scrollContainer.clientWidth / 2
+            const targetY = canvasWrapperTop + firstRect.top + firstRect.height / 2 - scrollContainer.clientHeight / 2
+            setTimeout(() => scrollContainer.scrollTo({
+              left: Math.max(0, targetX),
+              top: Math.max(0, targetY),
+              behavior: 'smooth',
+            }), 50)
           }
         } else if (!cancelled) {
           setHighlights([])

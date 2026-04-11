@@ -97,6 +97,13 @@ function TreeNode({
   const isAiChoice = aiPath?.leafCode === code
   const isOnSelectedPath = selectedHsCode ? subtreeContainsCode(node, selectedHsCode) : false
 
+  // When selectedHsCode changes, expand ancestors of the newly selected code
+  React.useEffect(() => {
+    if (selectedHsCode && hasChildren && subtreeContainsCode(node, selectedHsCode)) {
+      setExpanded(true)
+    }
+  }, [selectedHsCode]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Don't render the root section node's description as a tree node — just render its children
   if (depth === 0 && !code) {
     return (

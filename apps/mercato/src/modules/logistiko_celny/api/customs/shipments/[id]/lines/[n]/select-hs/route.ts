@@ -73,30 +73,36 @@ export async function POST(req: Request, context: { params: Record<string, strin
   }
 
   // When applying a manual code, integrate it into the suggestions list
+  // BUT only if it doesn't already exist as an AI suggestion
   if (enrich && manualEnrichment) {
-    const suggestions = [...classification.aiSuggestions]
-    const isztar4Results = [...(classification.isztar4Results ?? [])]
+    const existingIdx = classification.aiSuggestions.findIndex((s) => s.hsCode === hsCode && s.source !== 'manual')
+    if (existingIdx === -1) {
+      // Code not in AI suggestions — add as manual entry
+      const suggestions = [...classification.aiSuggestions]
+      const isztar4Results = [...(classification.isztar4Results ?? [])]
 
-    // Remove any previous manual entry
-    const manualIdx = suggestions.findIndex((s) => s.source === 'manual')
-    if (manualIdx !== -1) {
-      suggestions.splice(manualIdx, 1)
-      isztar4Results.splice(manualIdx, 1)
+      // Remove any previous manual entry
+      const manualIdx = suggestions.findIndex((s) => s.source === 'manual')
+      if (manualIdx !== -1) {
+        suggestions.splice(manualIdx, 1)
+        isztar4Results.splice(manualIdx, 1)
+      }
+
+      // Add new manual entry at the top
+      const manualSuggestion: HsSuggestion = {
+        hsCode,
+        description: manualEnrichment.valid ? manualEnrichment.description : (description ?? hsCode),
+        reasoning: 'Manually entered by customs broker',
+        confidence: 'high',
+        source: 'manual',
+      }
+      suggestions.unshift(manualSuggestion)
+      isztar4Results.unshift(manualEnrichment)
+
+      classification.aiSuggestions = suggestions
+      classification.isztar4Results = isztar4Results
     }
-
-    // Add new manual entry at the top
-    const manualSuggestion: HsSuggestion = {
-      hsCode,
-      description: manualEnrichment.valid ? manualEnrichment.description : (description ?? hsCode),
-      reasoning: 'Manually entered by customs broker',
-      confidence: 'high',
-      source: 'manual',
-    }
-    suggestions.unshift(manualSuggestion)
-    isztar4Results.unshift(manualEnrichment)
-
-    classification.aiSuggestions = suggestions
-    classification.isztar4Results = isztar4Results
+    // If code exists as AI suggestion, just select it (fall through to selection below)
   }
 
   classification.selectedHsCode = hsCode

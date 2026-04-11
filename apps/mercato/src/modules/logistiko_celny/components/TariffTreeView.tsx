@@ -26,15 +26,26 @@ interface TariffTreeViewProps {
   selecting: boolean
 }
 
+// Check if any node in the subtree has the given code
+function subtreeContainsCode(node: TariffTreeNode, targetCode: string): boolean {
+  if (node.code === targetCode) return true
+  if (node.children) {
+    for (const child of node.children) {
+      if (subtreeContainsCode(child, targetCode)) return true
+    }
+  }
+  return false
+}
+
 function isOnAiPath(node: TariffTreeNode, aiPath: TariffTreePath | null): boolean {
   if (!aiPath) return false
   const code = node.code ?? ''
-  if (!code) {
-    // Description-only node — check if the AI path chapter or heading description matches
-    return node.description === aiPath.chapterDescription || node.description === aiPath.headingDescription
+  if (code) {
+    // Node has a code — check if it's a prefix of the AI leaf code or the leaf itself
+    return aiPath.leafCode.startsWith(code)
   }
-  // Check if this code is a prefix of the AI-chosen leaf code, or is the leaf itself
-  return aiPath.leafCode.startsWith(code) || code.startsWith(aiPath.headingCode)
+  // Description-only node — it's on the path if any descendant contains the AI leaf code
+  return subtreeContainsCode(node, aiPath.leafCode)
 }
 
 function isAlternativeHeading(node: TariffTreeNode, aiPath: TariffTreePath | null): boolean {
@@ -50,14 +61,12 @@ function getAlternativeNote(code: string, aiPath: TariffTreePath | null): string
   return alt?.note ?? null
 }
 
-function isLeafCode(code: string): boolean {
-  return code.length === 10
-}
-
 function shouldAutoExpand(node: TariffTreeNode, aiPath: TariffTreePath | null): boolean {
   if (!aiPath) return false
-  // Auto-expand nodes on the AI path
-  return isOnAiPath(node, aiPath) || isAlternativeHeading(node, aiPath)
+  // Auto-expand nodes that are ancestors of the AI pick or alternative headings
+  if (isAlternativeHeading(node, aiPath)) return true
+  // Check if this subtree contains the AI leaf code — if so, expand to reveal it
+  return subtreeContainsCode(node, aiPath.leafCode)
 }
 
 function TreeNode({

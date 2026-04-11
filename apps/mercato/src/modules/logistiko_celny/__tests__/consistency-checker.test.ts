@@ -114,7 +114,9 @@ describe('ConsistencyCheckerService', () => {
   })
 
   describe('package count check', () => {
-    it('detects package count mismatch between B/L and Packing List (non-divisible)', () => {
+    it('detects genuine mismatch when both count the same thing', () => {
+      // Both documents have no container numbers and line quantities don't match
+      // totalPackages, so semantics are unknown — genuine mismatch
       const results = checker.runChecks(
         makeBl({ totalPackages: 5 }),
         makeInvoice(),
@@ -125,29 +127,57 @@ describe('ConsistencyCheckerService', () => {
       expect(packages!.status).toBe('mismatch')
     })
 
-    it('warns when package count is a clean multiple (containers vs pieces)', () => {
+    it('warns when B/L counts containers and PL counts pieces (evidence-based)', () => {
+      // B/L has 3 containers listed, totalPackages=3 → counting containers
+      // PL has product lines summing to 6, totalPackages=6 → counting pieces
       const results = checker.runChecks(
-        makeBl({ totalPackages: 3 }),
+        makeBl({
+          totalPackages: 3,
+          containerNumbers: ['CMAU1234567', 'CMAU2345678', 'CMAU3456789'],
+          productLines: [{ lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS' }],
+        }),
         makeInvoice(),
-        makePackingList({ totalPackages: 6 }),
+        makePackingList({
+          totalPackages: 6,
+          productLines: [
+            { lineNumber: 1, description: 'Widget', quantity: 2, unit: 'PCS', netWeightKg: 100, grossWeightKg: 120 },
+            { lineNumber: 2, description: 'Widget', quantity: 2, unit: 'PCS', netWeightKg: 100, grossWeightKg: 120 },
+            { lineNumber: 3, description: 'Widget', quantity: 2, unit: 'PCS', netWeightKg: 100, grossWeightKg: 120 },
+          ],
+        }),
       )
       const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('warning')
-      expect(packages!.discrepancy).toContain('2\u00D7')
-      expect(packages!.discrepancy).toContain('pieces vs containers')
+      expect(packages!.discrepancy).toContain('3 containers')
+      expect(packages!.discrepancy).toContain('6 pieces')
+      expect(packages!.discrepancy).toContain('2 per container')
     })
 
-    it('warns when Invoice vs Packing List count is a clean multiple', () => {
+    it('warns when Invoice counts containers and PL counts pieces', () => {
+      // Invoice has 4 containers listed, totalPackages=4 → counting containers
+      // PL product lines sum to 20, totalPackages=20 → counting pieces
       const results = checker.runChecks(
         makeBl(),
-        makeInvoice({ totalPackages: 20 }),
-        makePackingList({ totalPackages: 5 }),
+        makeInvoice({
+          totalPackages: 4,
+          containerNumbers: ['C1', 'C2', 'C3', 'C4'],
+        }),
+        makePackingList({
+          totalPackages: 20,
+          productLines: [
+            { lineNumber: 1, description: 'Part A', quantity: 5, unit: 'PCS', netWeightKg: 50, grossWeightKg: 60 },
+            { lineNumber: 2, description: 'Part A', quantity: 5, unit: 'PCS', netWeightKg: 50, grossWeightKg: 60 },
+            { lineNumber: 3, description: 'Part A', quantity: 5, unit: 'PCS', netWeightKg: 50, grossWeightKg: 60 },
+            { lineNumber: 4, description: 'Part A', quantity: 5, unit: 'PCS', netWeightKg: 50, grossWeightKg: 60 },
+          ],
+        }),
       )
       const packages = results.find((r) => r.label === 'Total packages (Invoice vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('warning')
-      expect(packages!.discrepancy).toContain('4\u00D7')
+      expect(packages!.discrepancy).toContain('containers')
+      expect(packages!.discrepancy).toContain('pieces')
     })
 
     it('returns ok when package counts match exactly', () => {
@@ -159,6 +189,18 @@ describe('ConsistencyCheckerService', () => {
       const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('ok')
+    })
+
+    it('falls back to mismatch when semantics cannot be determined', () => {
+      // Different values, no container numbers, line quantities don't match either total
+      const results = checker.runChecks(
+        makeBl({ totalPackages: 7, containerNumbers: undefined }),
+        makeInvoice(),
+        makePackingList({ totalPackages: 11 }),
+      )
+      const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
+      expect(packages).toBeDefined()
+      expect(packages!.status).toBe('mismatch')
     })
   })
 

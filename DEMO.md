@@ -70,7 +70,7 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 | Source files | 37 |
 | Lines of code (excl. tests) | 5,433 |
 | Test lines | 1,585 |
-| Unit tests | 176 (all passing) |
+| Unit tests | 177 (all passing) |
 | API routes | 10 |
 | UI pages | 2 |
 | UI components | 7 |
@@ -220,7 +220,7 @@ The merge never overwrites existing invoice weight data — it only fills in mis
 
 **Problem**: B/L says "3 packages" (3 containers with 2 pieces each), Packing List says "6 packages" (the total pieces). The consistency checker flagged this as a red mismatch, but both values are correct — they're just counting different things (shipping units vs goods).
 
-**Solution**: Added divisibility detection to the package count check. When one value is a clean integer multiple of the other (e.g., 6/3 = 2), the check returns a yellow `warning` status with an explanatory message ("Packing List count (6) is 2x B/L count (3) — likely pieces vs containers") instead of a red `mismatch`. Non-divisible differences (e.g., 5 vs 6) remain red mismatches.
+**Solution**: Instead of a divisibility heuristic, the checker uses the actual parsed data to determine what each document is counting. If B/L's `totalPackages` matches its `containerNumbers.length`, it's counting containers. If PL's `totalPackages` matches the sum of its product line quantities, it's counting pieces. When the semantics differ (containers vs pieces), it shows a yellow warning with a concrete explanation ("B/L counts 3 containers, PL counts 6 pieces (2 per container)"). When semantics can't be determined, it falls back to a red mismatch.
 
 ---
 
@@ -251,7 +251,7 @@ Port names, company names, and vessel names come from different documents author
 - **OpenAPI docs**: All 10 routes have full OpenAPI specifications
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
-- **176 unit tests**: Covering parsing, consistency checks (17 cross-checks), batch grouping edge cases, weight merging
+- **177 unit tests**: Covering parsing, consistency checks (17 cross-checks), batch grouping edge cases, weight merging
 - **Clean build**: TypeScript strict mode, no warnings
 
 ---

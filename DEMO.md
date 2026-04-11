@@ -33,7 +33,7 @@ Drag-and-drop 15 PDFs at once → the system:
 - Creates all 5 shipments in parallel with parsing and consistency checks
 
 ### 3. Consistency Checks
-The system runs **17 automated cross-checks** across all document pairs:
+The system runs **19 automated cross-checks** across all document pairs:
 - Gross weight: B/L vs Packing List (exact) and B/L vs Invoice (±2% tolerance)
 - Net weight: Packing List vs Invoice
 - Package count: B/L vs Packing List and Invoice vs Packing List (with containers-vs-pieces divisibility detection)
@@ -42,6 +42,8 @@ The system runs **17 automated cross-checks** across all document pairs:
 - Invoice reference: Invoice number vs Packing List reference
 - Loading port: B/L vs Invoice and B/L vs Packing List (fuzzy with filler-word stripping)
 - Discharge port: B/L vs Invoice, B/L vs Packing List, and Invoice vs Packing List (fuzzy)
+- Buyer name: Invoice vs Packing List
+- Total volume (CBM): B/L vs Packing List (±2% tolerance)
 - **Unique product count** and product description matching
 
 Results shown with color-coded status: green OK, yellow warning (e.g., likely containers-vs-pieces), red mismatch, grey missing.
@@ -76,7 +78,7 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 | UI components | 7 |
 | MikroORM entities | 4 |
 | Services | 4 |
-| Consistency checks | 17 |
+| Consistency checks | 19 |
 
 ### Module Structure
 ```
@@ -95,7 +97,7 @@ logistiko_celny/
 ### External Integrations
 
 **Google Gemini AI** (`gemini-3.1-flash-lite-preview`)
-- PDF parsing: sends base64 PDF as inline data, structured JSON extraction
+- PDF parsing: sends base64 PDF as inline data, structured JSON extraction (30+ fields per document type)
 - Document type detection: identifies B/L vs Invoice vs Packing List from content
 - HS code suggestion: generates 5 candidates with confidence and reasoning
 
@@ -226,6 +228,12 @@ The merge never overwrites existing invoice weight data — it only fills in mis
 2. **Partial evidence**: If only one document's semantics are proven (e.g., B/L confirmed as containers via container list, but PL semantics unknown), and the other count is higher → yellow warning.
 3. **Divisibility fallback**: When no evidence is available but one value is a clean multiple of the other → yellow warning ("6 is 2x 3 — likely pieces vs containers"). Non-divisible differences with no evidence → red mismatch.
 
+### 13. Expanded Customs Field Extraction
+
+**Problem**: The initial Gemini prompts extracted ~17 fields — enough for a basic demo, but missing many fields a real customs broker needs. Invoices contain buyer name/address, contract references, and payment terms. B/Ls have carrier name, notify party, seal numbers, place of receipt/delivery (distinct from port of loading/discharge), and freight terms. Packing lists have total volume (CBM). Per-line data was missing container number association and CBM measurements.
+
+**Solution**: Expanded all three Gemini extraction prompts to capture 30+ structured fields. Added contextual "Notes" sections to each prompt explaining domain distinctions (e.g., "place of receipt is the inland origin, port of loading is the sea port"). Updated the `NormalizedDocument` interface with 12 new top-level fields and `ProductLine` with 2 new per-line fields. Extended the ParsedDataView UI component from 17 to 30 displayed fields, and added optional Container and CBM columns to the ProductLinesSummary table. Added 2 new consistency checks (buyer name, total volume CBM) bringing the total to 19. All new fields live in existing JSONB columns — no database migration needed.
+
 ---
 
 ## Key Technical Decisions
@@ -255,7 +263,7 @@ Port names, company names, and vessel names come from different documents author
 - **OpenAPI docs**: All 10 routes have full OpenAPI specifications
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
-- **178 unit tests**: Covering parsing, consistency checks (17 cross-checks), batch grouping edge cases, weight merging
+- **178 unit tests**: Covering parsing, consistency checks (19 cross-checks), batch grouping edge cases, weight merging
 - **Clean build**: TypeScript strict mode, no warnings
 
 ---

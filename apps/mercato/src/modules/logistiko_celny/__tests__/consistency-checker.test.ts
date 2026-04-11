@@ -12,6 +12,7 @@ describe('ConsistencyCheckerService', () => {
     loadingPort: 'SHANGHAI',
     dischargePort: 'GDYNIA',
     totalGrossWeightKg: 10000,
+    totalVolumeCbm: 50,
     totalPackages: 5,
     productLines: [
       { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS' },
@@ -23,6 +24,7 @@ describe('ConsistencyCheckerService', () => {
     documentNumber: 'INV-2026-001',
     shipperName: 'ACME CORP LTD',
     consigneeName: 'BUYER GMBH',
+    buyerName: 'BUYER GMBH',
     vessel: 'EVER GIVEN',
     loadingPort: 'SHANGHAI',
     dischargePort: 'GDYNIA',
@@ -39,11 +41,13 @@ describe('ConsistencyCheckerService', () => {
 
   const makePackingList = (overrides: Partial<NormalizedDocument> = {}): NormalizedDocument => ({
     invoiceReference: 'INV-2026-001',
+    buyerName: 'BUYER GMBH',
     vessel: 'EVER GIVEN',
     loadingPort: 'SHANGHAI',
     dischargePort: 'GDYNIA',
     totalGrossWeightKg: 10000,
     totalNetWeightKg: 9000,
+    totalVolumeCbm: 50,
     totalPackages: 5,
     productLines: [
       { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', netWeightKg: 9000, grossWeightKg: 10000 },
@@ -52,11 +56,11 @@ describe('ConsistencyCheckerService', () => {
   })
 
   describe('all documents present and consistent', () => {
-    it('returns 17 checks all with status ok', () => {
+    it('returns 19 checks all with status ok', () => {
       const results = checker.runChecks(makeBl(), makeInvoice(), makePackingList())
-      expect(results).toHaveLength(17)
+      expect(results).toHaveLength(19)
       const statuses = results.map((r) => r.status)
-      expect(statuses).toEqual(Array(17).fill('ok'))
+      expect(statuses).toEqual(Array(19).fill('ok'))
       expect(results.every((r) => r.discrepancy === null)).toBe(true)
     })
   })
@@ -488,17 +492,17 @@ describe('ConsistencyCheckerService', () => {
   describe('missing document handling', () => {
     it('returns only applicable checks when B/L is missing', () => {
       const results = checker.runChecks(null, makeInvoice(), makePackingList())
-      // Without B/L: net weight, packages INV-PL, invoice ref, discharge port INV-PL, product count, product desc
-      expect(results).toHaveLength(6)
+      // Without B/L: net weight, packages INV-PL, buyer name, invoice ref, discharge port INV-PL, product count, product desc
+      expect(results).toHaveLength(7)
       expect(results.map((r) => r.field)).toEqual(
-        expect.arrayContaining(['totalNetWeightKg', 'totalPackages_inv_pl', 'invoiceReference', 'dischargePort_inv_pl', 'productLineCount', 'productDescription_1']),
+        expect.arrayContaining(['totalNetWeightKg', 'totalPackages_inv_pl', 'buyerName', 'invoiceReference', 'dischargePort_inv_pl', 'productLineCount', 'productDescription_1']),
       )
     })
 
     it('returns only applicable checks when Invoice is missing', () => {
       const results = checker.runChecks(makeBl(), null, makePackingList())
-      // Without Invoice: BL-vs-PL checks: gross weight, packages, vessel, loading port, discharge port
-      expect(results).toHaveLength(5)
+      // Without Invoice: BL-vs-PL checks: gross weight, packages, vessel, loading port, discharge port, volume
+      expect(results).toHaveLength(6)
     })
 
     it('returns only applicable checks when Packing List is missing', () => {

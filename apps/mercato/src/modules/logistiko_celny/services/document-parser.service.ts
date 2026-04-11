@@ -22,14 +22,21 @@ const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as
   "shipperAddress": string | null,
   "consigneeName": string | null,
   "consigneeAddress": string | null,
+  "notifyParty": string | null,
+  "carrierName": string | null,
   "vessel": string | null,
   "voyageNumber": string | null,
+  "placeOfReceipt": string | null,
   "loadingPort": string | null,
   "dischargePort": string | null,
+  "placeOfDelivery": string | null,
   "shippedOnBoard": string | null,
   "containerNumbers": string[] | null,
+  "sealNumbers": string[] | null,
   "totalGrossWeightKg": number | null,
+  "totalVolumeCbm": number | null,
   "totalPackages": number | null,
+  "freightTerms": string | null,
   "incoterms": string | null,
   "productLines": [
     {
@@ -38,13 +45,23 @@ const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as
       "model": string | null,
       "vinOrSerial": string | null,
       "engineNumber": string | null,
+      "containerNumber": string | null,
       "quantity": number | null,
       "unit": string | null,
       "grossWeightKg": number | null,
+      "measurementCbm": number | null,
       "hsCodeFromInvoice": string | null
     }
   ]
-}`
+}
+Notes:
+- "notifyParty": extract the notify party name and address; if "Same as Consignee", write that verbatim
+- "carrierName": the carrier or shipping line name
+- "sealNumbers": extract seal numbers from container/seal listings
+- "placeOfReceipt": the inland place of receipt (may differ from port of loading)
+- "placeOfDelivery": the final place of delivery (may differ from port of discharge)
+- "freightTerms": e.g. "FREIGHT COLLECT", "FREIGHT PREPAID"
+- "containerNumber" in product lines: which container each item is in`
 
 const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
 {
@@ -52,6 +69,8 @@ const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
   "documentDate": string | null,
   "shipperName": string | null,
   "shipperAddress": string | null,
+  "buyerName": string | null,
+  "buyerAddress": string | null,
   "consigneeName": string | null,
   "consigneeAddress": string | null,
   "vessel": string | null,
@@ -63,6 +82,8 @@ const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
   "totalGrossWeightKg": number | null,
   "totalNetWeightKg": number | null,
   "totalPackages": number | null,
+  "contractReference": string | null,
+  "paymentTerms": string | null,
   "productLines": [
     {
       "lineNumber": number,
@@ -70,6 +91,7 @@ const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
       "model": string | null,
       "vinOrSerial": string | null,
       "engineNumber": string | null,
+      "containerNumber": string | null,
       "countryOfOrigin": string | null,
       "quantity": number,
       "unit": string,
@@ -82,18 +104,29 @@ const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
       "incoterms": string | null
     }
   ]
-}`
+}
+Notes:
+- "buyerName": the buyer/purchaser (may be labeled "Buyer", "Sold To", "Purchaser"); distinct from consignee
+- "buyerAddress": full address of the buyer including city, country, postal code
+- "contractReference": contract number or reference (e.g. "Contract from 10 December 2025")
+- "paymentTerms": payment terms (e.g. "100% prepayment before delivery", "Net 30")
+- "containerNumber" in product lines: which container each item is in`
 
 const PACKING_LIST_PROMPT = `Extract from this Packing List and return as JSON:
 {
   "documentDate": string | null,
   "invoiceReference": string | null,
+  "shipperName": string | null,
+  "shipperAddress": string | null,
+  "buyerName": string | null,
+  "buyerAddress": string | null,
   "vessel": string | null,
   "loadingPort": string | null,
   "dischargePort": string | null,
   "totalPackages": number | null,
   "totalNetWeightKg": number | null,
   "totalGrossWeightKg": number | null,
+  "totalVolumeCbm": number | null,
   "productLines": [
     {
       "lineNumber": number,
@@ -103,12 +136,20 @@ const PACKING_LIST_PROMPT = `Extract from this Packing List and return as JSON:
       "engineNumber": string | null,
       "containerNumber": string | null,
       "packages": number | null,
+      "quantity": number | null,
+      "unit": string | null,
       "netWeightKg": number | null,
       "grossWeightKg": number | null,
       "measurementCbm": number | null
     }
   ]
-}`
+}
+Notes:
+- "buyerName": the buyer/purchaser if listed (may be labeled "Buyer", "Sold To")
+- "buyerAddress": full address of the buyer
+- "totalVolumeCbm": total volume/measurement in cubic meters (CBM)
+- "measurementCbm": per-line volume in CBM
+- "containerNumber" in product lines: which container each item is in`
 
 const PROMPTS: Record<DocumentType, string> = {
   bill_of_lading: BL_PROMPT,

@@ -17,6 +17,7 @@ export interface ProductLine {
   vinOrSerial?: string
   engineNumber?: string
   countryOfOrigin?: string
+  containerNumber?: string
   quantity: number
   unit: string
   unitPrice?: number
@@ -24,6 +25,7 @@ export interface ProductLine {
   currency?: string
   netWeightKg?: number
   grossWeightKg?: number
+  measurementCbm?: number
   hsCodeFromInvoice?: string
   incoterms?: string
 }
@@ -36,17 +38,28 @@ export interface NormalizedDocument {
   shipperAddress?: string
   consigneeName?: string
   consigneeAddress?: string
+  buyerName?: string
+  buyerAddress?: string
+  notifyParty?: string
+  carrierName?: string
   vessel?: string
   voyageNumber?: string
   loadingPort?: string
   dischargePort?: string
+  placeOfReceipt?: string
+  placeOfDelivery?: string
   containerNumbers?: string[]
+  sealNumbers?: string[]
   totalGrossWeightKg?: number
   totalNetWeightKg?: number
   totalPackages?: number
+  totalVolumeCbm?: number
   totalValue?: number
   currency?: string
   incoterms?: string
+  freightTerms?: string
+  contractReference?: string
+  paymentTerms?: string
   shippedOnBoard?: string
   productLines?: ProductLine[]
 }

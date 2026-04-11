@@ -385,6 +385,27 @@ export class ConsistencyCheckerService {
       ))
     }
 
+    // Buyer name: Invoice vs Packing List (fuzzy)
+    if (invoiceDoc && packingListDoc) {
+      results.push(checkString(
+        'Buyer name',
+        'buyerName',
+        'Invoice', 'Packing List',
+        invoiceDoc.buyerName, packingListDoc.buyerName,
+      ))
+    }
+
+    // Total volume: B/L vs Packing List (±2% tolerance)
+    if (blDoc && packingListDoc) {
+      results.push(checkNumeric(
+        'Total volume (B/L vs Packing List)',
+        'totalVolumeCbm',
+        'B/L', 'Packing List',
+        blDoc.totalVolumeCbm, packingListDoc.totalVolumeCbm,
+        2, 'CBM',
+      ))
+    }
+
     // Invoice reference: Invoice documentNumber vs Packing List invoiceReference (fuzzy)
     if (invoiceDoc && packingListDoc) {
       results.push(checkString(

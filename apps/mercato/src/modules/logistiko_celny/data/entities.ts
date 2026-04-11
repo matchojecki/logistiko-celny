@@ -69,7 +69,7 @@ export interface Isztar4EnrichedResult {
 
 export type ShipmentStatus = 'uploading' | 'parsing' | 'ready' | 'error'
 export type DocumentType = 'bill_of_lading' | 'commercial_invoice' | 'packing_list'
-export type CheckStatus = 'ok' | 'mismatch' | 'missing'
+export type CheckStatus = 'ok' | 'mismatch' | 'missing' | 'warning'
 
 // ── Entity: CustomsShipment ─────────────────────────────────────────
 

@@ -90,6 +90,7 @@ function checkNumeric(
   value2: number | undefined | null,
   tolerancePercent: number,
   unit: string,
+  options?: { divisibilityWarning?: boolean },
 ): ConsistencyCheckResult {
   if (value1 == null && value2 == null) {
     return {
@@ -118,6 +119,23 @@ function checkNumeric(
   if (withinTolerance(value1, value2, tolerancePercent)) {
     return { field, label, sourceDoc1, sourceDoc2, value1, value2, status: 'ok', discrepancy: null }
   }
+
+  // Check if values are clean multiples (e.g., 3 containers vs 6 pieces)
+  if (options?.divisibilityWarning && value1 > 0 && value2 > 0) {
+    const larger = Math.max(value1, value2)
+    const smaller = Math.min(value1, value2)
+    if (larger % smaller === 0) {
+      const ratio = larger / smaller
+      const fewerDoc = value1 < value2 ? sourceDoc1 : sourceDoc2
+      const moreDoc = value1 < value2 ? sourceDoc2 : sourceDoc1
+      return {
+        field, label, sourceDoc1, sourceDoc2, value1, value2,
+        status: 'warning',
+        discrepancy: `${moreDoc} count (${formatNumber(larger)}) is ${ratio}\u00D7 ${fewerDoc} count (${formatNumber(smaller)}) \u2014 likely pieces vs containers`,
+      }
+    }
+  }
+
   const diff = value2 - value1
   const sign = diff > 0 ? '+' : ''
   return {
@@ -210,7 +228,7 @@ export class ConsistencyCheckerService {
       ))
     }
 
-    // Total packages: B/L vs Packing List (exact)
+    // Total packages: B/L vs Packing List (exact, with divisibility warning)
     if (blDoc && packingListDoc) {
       results.push(checkNumeric(
         'Total packages (B/L vs Packing List)',
@@ -218,10 +236,11 @@ export class ConsistencyCheckerService {
         'B/L', 'Packing List',
         blDoc.totalPackages, packingListDoc.totalPackages,
         0, '',
+        { divisibilityWarning: true },
       ))
     }
 
-    // Total packages: Invoice vs Packing List (exact)
+    // Total packages: Invoice vs Packing List (exact, with divisibility warning)
     if (invoiceDoc && packingListDoc) {
       results.push(checkNumeric(
         'Total packages (Invoice vs Packing List)',
@@ -229,6 +248,7 @@ export class ConsistencyCheckerService {
         'Invoice', 'Packing List',
         invoiceDoc.totalPackages, packingListDoc.totalPackages,
         0, '',
+        { divisibilityWarning: true },
       ))
     }
 

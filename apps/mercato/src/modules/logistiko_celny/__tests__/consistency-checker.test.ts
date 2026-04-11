@@ -114,7 +114,7 @@ describe('ConsistencyCheckerService', () => {
   })
 
   describe('package count check', () => {
-    it('detects package count mismatch between B/L and Packing List', () => {
+    it('detects package count mismatch between B/L and Packing List (non-divisible)', () => {
       const results = checker.runChecks(
         makeBl({ totalPackages: 5 }),
         makeInvoice(),
@@ -123,6 +123,42 @@ describe('ConsistencyCheckerService', () => {
       const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('mismatch')
+    })
+
+    it('warns when package count is a clean multiple (containers vs pieces)', () => {
+      const results = checker.runChecks(
+        makeBl({ totalPackages: 3 }),
+        makeInvoice(),
+        makePackingList({ totalPackages: 6 }),
+      )
+      const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
+      expect(packages).toBeDefined()
+      expect(packages!.status).toBe('warning')
+      expect(packages!.discrepancy).toContain('2\u00D7')
+      expect(packages!.discrepancy).toContain('pieces vs containers')
+    })
+
+    it('warns when Invoice vs Packing List count is a clean multiple', () => {
+      const results = checker.runChecks(
+        makeBl(),
+        makeInvoice({ totalPackages: 20 }),
+        makePackingList({ totalPackages: 5 }),
+      )
+      const packages = results.find((r) => r.label === 'Total packages (Invoice vs Packing List)')
+      expect(packages).toBeDefined()
+      expect(packages!.status).toBe('warning')
+      expect(packages!.discrepancy).toContain('4\u00D7')
+    })
+
+    it('returns ok when package counts match exactly', () => {
+      const results = checker.runChecks(
+        makeBl({ totalPackages: 5 }),
+        makeInvoice(),
+        makePackingList({ totalPackages: 5 }),
+      )
+      const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
+      expect(packages).toBeDefined()
+      expect(packages!.status).toBe('ok')
     })
   })
 

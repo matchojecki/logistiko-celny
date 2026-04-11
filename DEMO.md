@@ -36,7 +36,7 @@ Drag-and-drop 15 PDFs at once → the system:
 The system runs **17 automated cross-checks** across all document pairs:
 - Gross weight: B/L vs Packing List (exact) and B/L vs Invoice (±2% tolerance)
 - Net weight: Packing List vs Invoice
-- Package count: B/L vs Packing List (exact) and Invoice vs Packing List (exact)
+- Package count: B/L vs Packing List and Invoice vs Packing List (with containers-vs-pieces divisibility detection)
 - Vessel name: B/L vs Packing List and B/L vs Invoice (fuzzy matching)
 - Shipper name, consignee name (fuzzy matching)
 - Invoice reference: Invoice number vs Packing List reference
@@ -44,7 +44,7 @@ The system runs **17 automated cross-checks** across all document pairs:
 - Discharge port: B/L vs Invoice, B/L vs Packing List, and Invoice vs Packing List (fuzzy)
 - **Unique product count** and product description matching
 
-Results shown with color-coded status: green OK, yellow warning, red mismatch.
+Results shown with color-coded status: green OK, yellow warning (e.g., likely containers-vs-pieces), red mismatch, grey missing.
 
 ### 4. HS Code Classification
 For each product line:
@@ -70,7 +70,7 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 | Source files | 37 |
 | Lines of code (excl. tests) | 5,433 |
 | Test lines | 1,585 |
-| Unit tests | 173 (all passing) |
+| Unit tests | 176 (all passing) |
 | API routes | 10 |
 | UI pages | 2 |
 | UI components | 7 |
@@ -216,6 +216,12 @@ The uniqueness guard is critical: if 3 groups share the same shipper "Acme Corp"
 
 The merge never overwrites existing invoice weight data — it only fills in missing fields. Applied in all 3 processing paths (single upload, batch, reparse).
 
+### 12. Containers vs Pieces False Mismatch
+
+**Problem**: B/L says "3 packages" (3 containers with 2 pieces each), Packing List says "6 packages" (the total pieces). The consistency checker flagged this as a red mismatch, but both values are correct — they're just counting different things (shipping units vs goods).
+
+**Solution**: Added divisibility detection to the package count check. When one value is a clean integer multiple of the other (e.g., 6/3 = 2), the check returns a yellow `warning` status with an explanatory message ("Packing List count (6) is 2x B/L count (3) — likely pieces vs containers") instead of a red `mismatch`. Non-divisible differences (e.g., 5 vs 6) remain red mismatches.
+
 ---
 
 ## Key Technical Decisions
@@ -245,7 +251,7 @@ Port names, company names, and vessel names come from different documents author
 - **OpenAPI docs**: All 10 routes have full OpenAPI specifications
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
-- **173 unit tests**: Covering parsing, consistency checks (17 cross-checks), batch grouping edge cases, weight merging
+- **176 unit tests**: Covering parsing, consistency checks (17 cross-checks), batch grouping edge cases, weight merging
 - **Clean build**: TypeScript strict mode, no warnings
 
 ---

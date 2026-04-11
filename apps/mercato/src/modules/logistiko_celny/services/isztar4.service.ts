@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
-import type { HsSuggestion, Isztar4EnrichedResult, ProductLine } from '../data/entities'
+import type { HsSuggestion, Isztar4EnrichedResult, NonTariffMeasureDetail, ProductLine } from '../data/entities'
 
 const ISZTAR4_BASE_URL = 'https://ext-isztar4.mf.gov.pl/tariff/rest'
 
@@ -38,8 +38,12 @@ Model: "${productLine.model ?? 'N/A'}"
 Country of origin: "${productLine.countryOfOrigin ?? 'N/A'}"
 HS code declared by exporter (if any): "${productLine.hsCodeFromInvoice ?? 'none'}"
 
-Suggest exactly 5 plausible 10-digit CN codes (pad with trailing zeros).
-If exporter declared a code, include it as the first suggestion with high confidence.
+Suggest 1-5 plausible 10-digit CN codes (pad with trailing zeros).
+- If the product clearly matches a single specific code, return 1-2 suggestions only.
+- If classification is ambiguous (multiple headings could apply), return up to 5.
+- Mark confidence honestly: "high" only when you are very sure, "medium" for plausible alternatives, "low" for stretch candidates.
+- Do NOT pad the list with low-confidence filler codes just to reach 5.
+- If exporter declared a code, include it as the first suggestion with high confidence.
 
 [
   {
@@ -54,9 +58,16 @@ If exporter declared a code, include it as the first suggestion with high confid
       const result = await model.generateContent([{ text: prompt }])
       const responseText = result.response.text()
       const suggestions = JSON.parse(responseText) as HsSuggestion[]
-      console.log(`[logistiko_celny] Got ${suggestions.length} HS suggestions for: "${productLine.description}"`)
+      // Tag all AI suggestions with source
+      for (const suggestion of suggestions) {
+        suggestion.source = 'ai'
+      }
+      // Filter out low-confidence noise when there are enough high/medium suggestions
+      const meaningful = suggestions.filter((s) => s.confidence !== 'low')
+      const filtered = meaningful.length >= 2 ? meaningful : suggestions
+      console.log(`[logistiko_celny] Got ${suggestions.length} HS suggestions (${filtered.length} after filtering) for: "${productLine.description}"`)
       this.lastError = null
-      return suggestions
+      return filtered
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       console.error('[logistiko_celny] Failed to suggest HS codes for:', productLine.description, '— Error:', message)
@@ -101,13 +112,36 @@ If exporter declared a code, include it as the first suggestion with high confid
         }
       }
 
-      const nonTariffMeasures: string[] = []
+      const nonTariffMeasures: NonTariffMeasureDetail[] = []
       if (Array.isArray(data?.nonTariffMeasures)) {
         const seen = new Set<string>()
         for (const measure of data.nonTariffMeasures) {
           if (measure.description && !seen.has(measure.description)) {
             seen.add(measure.description)
-            nonTariffMeasures.push(String(measure.description))
+            const detail: NonTariffMeasureDetail = {
+              description: String(measure.description),
+            }
+            const country = measure.country as Record<string, unknown> | undefined
+            if (country?.code) detail.countryCode = String(country.code)
+            if (country?.description) detail.countryDescription = String(country.description)
+            const mc = measure.measureConditions as Record<string, unknown> | undefined
+            if (mc?.conditions && Array.isArray(mc.conditions)) {
+              detail.conditions = (mc.conditions as Record<string, unknown>[]).map((c) => ({
+                code: String(c.code ?? ''),
+                description: String(c.description ?? ''),
+                action: String(c.action ?? ''),
+              }))
+            }
+            if (mc?.additionalInformations && Array.isArray(mc.additionalInformations)) {
+              detail.certificates = (mc.additionalInformations as Record<string, unknown>[]).map((c) => ({
+                code: String(c.code ?? ''),
+                description: String(c.description ?? ''),
+              }))
+            }
+            const reg = measure.regulation as Record<string, unknown> | undefined
+            if (reg?.abbreviation) detail.regulationAbbreviation = String(reg.abbreviation)
+            if (reg?.link) detail.regulationLink = String(reg.link)
+            nonTariffMeasures.push(detail)
           }
         }
       }

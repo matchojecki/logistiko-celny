@@ -6,6 +6,17 @@ interface HsSuggestionData {
   description: string
   reasoning: string
   confidence: 'high' | 'medium' | 'low'
+  source?: 'ai' | 'manual'
+}
+
+interface NonTariffMeasureDetail {
+  description: string
+  countryCode?: string
+  countryDescription?: string
+  conditions?: { code: string; description: string; action: string }[]
+  certificates?: { code: string; description: string }[]
+  regulationAbbreviation?: string
+  regulationLink?: string
 }
 
 interface Isztar4ResultData {
@@ -13,7 +24,7 @@ interface Isztar4ResultData {
   description: string
   dutyAmount?: string
   supplementaryUnit?: string
-  nonTariffMeasures?: string[]
+  nonTariffMeasures?: (NonTariffMeasureDetail | string)[]
   valid: boolean
 }
 
@@ -54,6 +65,75 @@ const confidenceDots: Record<string, string> = {
   high: 'bg-green-400',
   medium: 'bg-amber-400',
   low: 'bg-red-400',
+}
+
+function getMeasureDescription(measure: NonTariffMeasureDetail | string): string {
+  return typeof measure === 'string' ? measure : measure.description
+}
+
+function hasDetails(measure: NonTariffMeasureDetail | string): boolean {
+  if (typeof measure === 'string') return false
+  return !!(measure.conditions?.length || measure.certificates?.length || measure.regulationAbbreviation)
+}
+
+function MeasureTag({ measure }: { measure: NonTariffMeasureDetail | string }) {
+  const [expanded, setExpanded] = React.useState(false)
+  const desc = getMeasureDescription(measure)
+  const expandable = hasDetails(measure)
+  const detail = typeof measure === 'string' ? null : measure
+
+  return (
+    <div className="inline-flex flex-col">
+      <button
+        type="button"
+        onClick={expandable ? () => setExpanded(!expanded) : undefined}
+        className={`inline-flex items-center text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded ${expandable ? 'cursor-pointer hover:bg-amber-500/30' : 'cursor-default'}`}
+      >
+        &#9888; {desc}
+        {expandable && (
+          <span className="ml-1 text-amber-400/60">{expanded ? '\u25B2' : '\u25BC'}</span>
+        )}
+      </button>
+      {expanded && detail && (
+        <div className="mt-1 ml-2 rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs space-y-1">
+          {detail.countryDescription && (
+            <div className="text-muted-foreground">
+              <span className="font-medium text-amber-300/80">Applies to:</span> {detail.countryDescription}
+            </div>
+          )}
+          {detail.conditions?.map((condition, conditionIndex) => (
+            <div key={conditionIndex} className="text-muted-foreground">
+              <span className="font-medium text-amber-300/80">Condition:</span> {condition.description}
+              {condition.action && <span className="text-amber-400/60"> &rarr; {condition.action}</span>}
+            </div>
+          ))}
+          {detail.certificates?.map((cert, certIndex) => (
+            <div key={certIndex} className="text-muted-foreground">
+              <span className="font-medium text-amber-300/80">Required:</span>{' '}
+              <span className="font-mono text-amber-300/70">{cert.code}</span> {cert.description}
+            </div>
+          ))}
+          {detail.regulationAbbreviation && (
+            <div className="text-muted-foreground">
+              <span className="font-medium text-amber-300/80">Regulation:</span>{' '}
+              {detail.regulationLink ? (
+                <a
+                  href={detail.regulationLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-400 hover:underline"
+                >
+                  {detail.regulationAbbreviation}
+                </a>
+              ) : (
+                detail.regulationAbbreviation
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function HistorySection({ productDescription }: { productDescription: string }) {
@@ -303,20 +383,28 @@ export default function HsClassificationPanel({
                     const enrichment = classification.isztar4Results[suggestionIndex]
                     const isThisSelected = classification.selectedHsCode === suggestion.hsCode
                     const selectKey = `${classification.lineNumber}-${suggestion.hsCode}`
+                    const isManual = suggestion.source === 'manual'
 
                     return (
                       <div
-                        key={suggestion.hsCode}
+                        key={`${suggestion.hsCode}-${suggestion.source ?? 'ai'}`}
                         className={`rounded border p-3 ${isThisSelected ? 'border-green-500/40 bg-green-500/10' : 'border-border bg-card'}`}
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-sm font-bold text-foreground">{suggestion.hsCode}</span>
-                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${confidenceColors[suggestion.confidence]}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${confidenceDots[suggestion.confidence]}`} />
-                                {suggestion.confidence}
-                              </span>
+                              {isManual ? (
+                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs bg-purple-900/40 text-purple-300">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
+                                  manual
+                                </span>
+                              ) : (
+                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${confidenceColors[suggestion.confidence]}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${confidenceDots[suggestion.confidence]}`} />
+                                  {suggestion.confidence}
+                                </span>
+                              )}
                               {isThisSelected && (
                                 <span className="text-green-400 text-xs font-medium">&#10003; Selected</span>
                               )}
@@ -330,7 +418,7 @@ export default function HsClassificationPanel({
 
                             {/* ISZTAR4 enrichment data */}
                             {enrichment && enrichment.valid && (
-                              <div className="mt-2 flex flex-wrap gap-2">
+                              <div className="mt-2 flex flex-wrap gap-2 items-start">
                                 {enrichment.dutyAmount && (
                                   <span className="inline-flex items-center text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
                                     Duty: {enrichment.dutyAmount}
@@ -342,12 +430,7 @@ export default function HsClassificationPanel({
                                   </span>
                                 )}
                                 {enrichment.nonTariffMeasures?.map((measure, measureIndex) => (
-                                  <span
-                                    key={measureIndex}
-                                    className="inline-flex items-center text-xs bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded"
-                                  >
-                                    &#9888; {measure}
-                                  </span>
+                                  <MeasureTag key={measureIndex} measure={measure} />
                                 ))}
                               </div>
                             )}

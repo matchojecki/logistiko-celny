@@ -3,6 +3,7 @@ import { getAuthFromRequest } from '@open-mercato/shared/lib/auth/server'
 import { createRequestContainer } from '@open-mercato/shared/lib/di/container'
 import type { EntityManager } from '@mikro-orm/postgresql'
 import { CustomsShipment, HsClassification } from '../../../../../../../data/entities'
+import type { HsSuggestion, Isztar4EnrichedResult } from '../../../../../../../data/entities'
 import { selectHsCodeSchema } from '../../../../../../../data/validators'
 import { selectHsOpenApi } from '../../../../../../../api/openapi'
 import { Isztar4Service } from '../../../../../../../services/isztar4.service'
@@ -35,10 +36,12 @@ export async function POST(req: Request, context: { params: Record<string, strin
   let { hsCode, description, dutyRate } = parseResult.data
   const { enrich } = parseResult.data
 
-  // If enrich flag is set, look up the code in ISZTAR4 for description and duty rate
+  // If enrich flag is set, look up the code in ISZTAR4 and add as a full suggestion entry
+  let manualEnrichment: Isztar4EnrichedResult | null = null
   if (enrich) {
     const isztar4Service = new Isztar4Service()
     const enriched = await isztar4Service.enrichFromIsztar4(hsCode)
+    manualEnrichment = enriched
     if (enriched.valid) {
       description = enriched.description
       dutyRate = enriched.dutyAmount ?? dutyRate
@@ -67,6 +70,33 @@ export async function POST(req: Request, context: { params: Record<string, strin
 
   if (!classification) {
     return NextResponse.json({ error: 'Classification not found for this line' }, { status: 404 })
+  }
+
+  // When applying a manual code, integrate it into the suggestions list
+  if (enrich && manualEnrichment) {
+    const suggestions = [...classification.aiSuggestions]
+    const isztar4Results = [...(classification.isztar4Results ?? [])]
+
+    // Remove any previous manual entry
+    const manualIdx = suggestions.findIndex((s) => s.source === 'manual')
+    if (manualIdx !== -1) {
+      suggestions.splice(manualIdx, 1)
+      isztar4Results.splice(manualIdx, 1)
+    }
+
+    // Add new manual entry at the top
+    const manualSuggestion: HsSuggestion = {
+      hsCode,
+      description: manualEnrichment.valid ? manualEnrichment.description : (description ?? hsCode),
+      reasoning: 'Manually entered by customs broker',
+      confidence: 'high',
+      source: 'manual',
+    }
+    suggestions.unshift(manualSuggestion)
+    isztar4Results.unshift(manualEnrichment)
+
+    classification.aiSuggestions = suggestions
+    classification.isztar4Results = isztar4Results
   }
 
   classification.selectedHsCode = hsCode

@@ -69,6 +69,17 @@ export interface HsSuggestion {
   description: string
   reasoning: string
   confidence: 'high' | 'medium' | 'low'
+  source?: 'ai' | 'manual'
+}
+
+export interface NonTariffMeasureDetail {
+  description: string
+  countryCode?: string
+  countryDescription?: string
+  conditions?: { code: string; description: string; action: string }[]
+  certificates?: { code: string; description: string }[]
+  regulationAbbreviation?: string
+  regulationLink?: string
 }
 
 export interface Isztar4EnrichedResult {
@@ -76,7 +87,7 @@ export interface Isztar4EnrichedResult {
   description: string
   dutyAmount?: string
   supplementaryUnit?: string
-  nonTariffMeasures?: string[]
+  nonTariffMeasures?: (NonTariffMeasureDetail | string)[]
   valid: boolean
 }
 

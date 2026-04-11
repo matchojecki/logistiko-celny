@@ -50,13 +50,15 @@ Results shown with color-coded status: green OK, yellow warning (e.g., likely co
 
 ### 4. HS Code Classification
 For each product line:
-- Click "Find HS Codes" → Gemini suggests 5 plausible 10-digit CN codes with confidence levels and reasoning
+- Click "Find HS Codes" → Gemini suggests 1-5 plausible 10-digit CN codes with confidence levels and reasoning
+  - The number of suggestions adapts: clear-cut products get 1-2, ambiguous ones get up to 5
+  - Low-confidence filler suggestions are filtered out when there are enough high/medium matches
 - Each suggestion is enriched in real-time from the **ISZTAR4 Polish Customs API**:
   - Official tariff description
   - ERGA OMNES duty rate (e.g., "4.5%", "EUR 22 / 100 kg")
   - Supplementary unit requirements
-  - Non-tariff measures (licenses, certificates, restrictions)
-- Select a code or type one manually (with auto-ISZTAR4 enrichment)
+  - Non-tariff measures — shown as expandable tags that reveal conditions, required certificates, and EU regulation references on click
+- Select a code or type one manually — manual codes get full ISZTAR4 enrichment and appear as a first-class suggestion card (with a "Manual" badge), replacing any previous manual entry
 - Classification history shows previously used codes for similar products
 
 ### 5. Export

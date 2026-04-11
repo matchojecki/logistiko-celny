@@ -41,71 +41,64 @@ function normalizeText(text: string): string {
   return text.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+function itemToRect(item: TextItem, scale: number, pageHeightPts: number): HighlightRect {
+  const transform = item.transform
+  const fontSize = Math.sqrt(transform[0] * transform[0] + transform[1] * transform[1])
+  const xPts = transform[4]
+  const yPts = transform[5]
+
+  return {
+    left: xPts * scale,
+    top: (pageHeightPts - yPts - fontSize) * scale,
+    width: (item.width || fontSize * item.str.length * 0.6) * scale,
+    height: fontSize * scale * 1.2,
+  }
+}
+
 function findTextHighlights(
   textItems: TextItem[],
   quote: string,
-  viewport: { width: number; height: number; scale: number },
+  scale: number,
+  pageHeightPts: number,
 ): HighlightRect[] {
   if (!quote || textItems.length === 0) return []
 
   const normalizedQuote = normalizeText(quote)
   const rects: HighlightRect[] = []
 
-  // Strategy 1: Try to find the quote as a substring across concatenated text items
-  // Build a running concatenation with item index mapping
+  // Strategy 1: exact substring match across concatenated text items
   const itemTexts = textItems.map((item) => item.str)
   const concatenated = normalizeText(itemTexts.join(' '))
-
   const matchStart = concatenated.indexOf(normalizedQuote)
-  if (matchStart === -1) {
-    // Strategy 2: Try matching individual words from the quote against text items
-    const quoteWords = normalizedQuote.split(' ').filter((w) => w.length > 2)
-    if (quoteWords.length === 0) return []
 
-    // Find items that contain any significant word from the quote
+  if (matchStart !== -1) {
+    // Found exact match — figure out which text items are involved
+    let charPos = 0
     for (const item of textItems) {
       const normalizedItem = normalizeText(item.str)
-      const matchCount = quoteWords.filter((word) => normalizedItem.includes(word)).length
-      if (matchCount >= Math.min(2, quoteWords.length)) {
-        const transform = item.transform
-        const fontSize = Math.sqrt(transform[0] * transform[0] + transform[1] * transform[1])
-        const x = transform[4]
-        const y = transform[5]
-        rects.push({
-          left: (x / viewport.width) * 100,
-          top: ((viewport.height - y - fontSize) / viewport.height) * 100,
-          width: ((item.width || fontSize * item.str.length * 0.6) / viewport.width) * 100,
-          height: (fontSize * 1.3 / viewport.height) * 100,
-        })
+      const itemLen = normalizedItem.length + 1 // +1 for space separator
+      const itemStart = charPos
+      const itemEnd = charPos + itemLen
+
+      if (itemEnd > matchStart && itemStart < matchStart + normalizedQuote.length) {
+        rects.push(itemToRect(item, scale, pageHeightPts))
       }
+      charPos = itemEnd
     }
     return rects
   }
 
-  // Found exact match — figure out which text items are involved
-  let charPos = 0
+  // Strategy 2: word-level fuzzy matching
+  const quoteWords = normalizedQuote.split(' ').filter((w) => w.length > 2)
+  if (quoteWords.length === 0) return []
+
   for (const item of textItems) {
     const normalizedItem = normalizeText(item.str)
-    const itemLen = normalizedItem.length + 1 // +1 for space separator
-    const itemStart = charPos
-    const itemEnd = charPos + itemLen
-
-    if (itemEnd > matchStart && itemStart < matchStart + normalizedQuote.length) {
-      const transform = item.transform
-      const fontSize = Math.sqrt(transform[0] * transform[0] + transform[1] * transform[1])
-      const x = transform[4]
-      const y = transform[5]
-      rects.push({
-        left: (x / viewport.width) * 100,
-        top: ((viewport.height - y - fontSize) / viewport.height) * 100,
-        width: ((item.width || fontSize * item.str.length * 0.6) / viewport.width) * 100,
-        height: (fontSize * 1.3 / viewport.height) * 100,
-      })
+    const matchCount = quoteWords.filter((word) => normalizedItem.includes(word)).length
+    if (matchCount >= Math.min(2, quoteWords.length)) {
+      rects.push(itemToRect(item, scale, pageHeightPts))
     }
-
-    charPos = itemEnd
   }
-
   return rects
 }
 
@@ -199,7 +192,7 @@ export default function PdfProofViewer({
         // Scale to fit container width
         const containerWidth = containerRef.current?.clientWidth ?? 500
         const unscaledViewport = page.getViewport({ scale: 1 })
-        const scale = (containerWidth - 16) / unscaledViewport.width
+        const scale = containerWidth / unscaledViewport.width
         const viewport = page.getViewport({ scale })
 
         canvas.width = viewport.width
@@ -230,11 +223,12 @@ export default function PdfProofViewer({
 
         // Find highlights if we have a quote and we're on the right page
         if (!cancelled && highlightQuote && currentPage === (highlightPage ?? 1)) {
-          const rects = findTextHighlights(textItems, highlightQuote, {
-            width: viewport.width,
-            height: viewport.height,
+          const rects = findTextHighlights(
+            textItems,
+            highlightQuote,
             scale,
-          })
+            unscaledViewport.height,
+          )
           setHighlights(rects)
         } else if (!cancelled) {
           setHighlights([])
@@ -283,7 +277,7 @@ export default function PdfProofViewer({
       </div>
 
       {/* PDF viewer area */}
-      <div className="flex-1 overflow-auto relative" ref={containerRef}>
+      <div className="flex-1 overflow-auto" ref={containerRef}>
         {loading && (
           <div className="flex items-center justify-center p-8">
             <p className="text-xs text-muted-foreground">Loading PDF...</p>
@@ -306,12 +300,12 @@ export default function PdfProofViewer({
         {isScanned && activeDocId && !loading && (
           <div className="mx-2 mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
             <p className="text-xs text-amber-300">
-              Scanned document — text search unavailable. Source quotes shown in the data table.
+              Scanned document — text highlighting unavailable.
             </p>
           </div>
         )}
 
-        {/* Quote overlay for scanned documents or when highlighting */}
+        {/* Quote overlay when highlighting */}
         {highlightQuote && activeDocId && !loading && (
           <div className="mx-2 mt-2 rounded border border-blue-500/30 bg-blue-500/10 px-3 py-1.5">
             <p className="text-xs text-blue-300 font-mono">
@@ -321,21 +315,22 @@ export default function PdfProofViewer({
         )}
 
         {/* Canvas + highlight overlays */}
-        <div className="relative inline-block p-2">
-          <canvas ref={canvasRef} className="block rounded" />
+        <div className="relative inline-block">
+          <canvas ref={canvasRef} className="block" />
 
-          {/* Highlight rectangles */}
+          {/* Highlight rectangles — pixel-positioned over canvas */}
           {highlights.map((rect, index) => (
             <div
               key={index}
-              className="absolute pointer-events-none rounded-sm animate-pulse"
+              className="absolute pointer-events-none rounded-sm"
               style={{
-                left: `calc(8px + ${rect.left}%)`,
-                top: `calc(8px + ${rect.top}%)`,
-                width: `${rect.width}%`,
-                height: `${rect.height}%`,
-                backgroundColor: 'rgba(59, 130, 246, 0.3)',
-                border: '2px solid rgba(59, 130, 246, 0.6)',
+                left: `${rect.left}px`,
+                top: `${rect.top}px`,
+                width: `${rect.width}px`,
+                height: `${rect.height}px`,
+                backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                border: '2px solid rgba(59, 130, 246, 0.7)',
+                boxShadow: '0 0 6px rgba(59, 130, 246, 0.4)',
               }}
             />
           ))}

@@ -131,6 +131,7 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
   const [proofDocId, setProofDocId] = React.useState<string | null>(null)
   const [highlightQuote, setHighlightQuote] = React.useState<string | null>(null)
   const [highlightPage, setHighlightPage] = React.useState<number | null>(null)
+  const [showPdfPreview, setShowPdfPreview] = React.useState(false)
 
   const loadData = React.useCallback(async () => {
     if (!shipmentId) return
@@ -163,17 +164,18 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
   }
 
   const handleVerify = (docId: string, quote: string, page: number) => {
+    setShowPdfPreview(true)
     setProofDocId(docId)
     setHighlightQuote(quote)
     setHighlightPage(page)
   }
 
-  // Auto-select first document for proof viewer when switching to parsed tab
+  // Auto-select first document for proof viewer when enabling preview
   React.useEffect(() => {
-    if (activeTab === 'parsed' && !proofDocId && data?.documents.length) {
+    if (activeTab === 'parsed' && showPdfPreview && !proofDocId && data?.documents.length) {
       setProofDocId(data.documents[0].id)
     }
-  }, [activeTab, proofDocId, data?.documents])
+  }, [activeTab, showPdfPreview, proofDocId, data?.documents])
 
   if (loading && !data) {
     return (
@@ -267,29 +269,43 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
         )}
 
         {activeTab === 'parsed' && (
-          <div className="flex gap-4" style={{ minHeight: '600px' }}>
-            <div className="flex-1 min-w-0 overflow-auto">
-              <ParsedDataView
-                documents={documents}
-                onVerify={handleVerify}
-              />
+          <div>
+            <div className="flex items-center justify-end mb-3">
+              <button
+                onClick={() => setShowPdfPreview((v) => !v)}
+                className={`px-3 py-1.5 text-xs rounded border transition-colors ${
+                  showPdfPreview
+                    ? 'border-blue-500/50 bg-blue-500/10 text-blue-400'
+                    : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}
+              >
+                {showPdfPreview ? 'Hide PDF Preview' : 'Show PDF Preview'}
+              </button>
             </div>
-            {documents.length > 0 && (
-              <div className="w-[45%] shrink-0">
-                <PdfProofViewer
-                  shipmentId={shipmentId}
-                  documents={documents.map((d) => ({ id: d.id, documentType: d.documentType, fileName: d.fileName }))}
-                  activeDocId={proofDocId}
-                  onDocChange={(docId) => {
-                    setProofDocId(docId)
-                    setHighlightQuote(null)
-                    setHighlightPage(null)
-                  }}
-                  highlightQuote={highlightQuote}
-                  highlightPage={highlightPage}
+            <div className={showPdfPreview ? 'flex gap-4' : ''} style={showPdfPreview ? { minHeight: '600px' } : undefined}>
+              <div className={showPdfPreview ? 'flex-1 min-w-0 overflow-auto' : ''}>
+                <ParsedDataView
+                  documents={documents}
+                  onVerify={handleVerify}
                 />
               </div>
-            )}
+              {showPdfPreview && documents.length > 0 && (
+                <div className="w-[45%] shrink-0">
+                  <PdfProofViewer
+                    shipmentId={shipmentId}
+                    documents={documents.map((d) => ({ id: d.id, documentType: d.documentType, fileName: d.fileName }))}
+                    activeDocId={proofDocId}
+                    onDocChange={(docId) => {
+                      setProofDocId(docId)
+                      setHighlightQuote(null)
+                      setHighlightPage(null)
+                    }}
+                    highlightQuote={highlightQuote}
+                    highlightPage={highlightPage}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 

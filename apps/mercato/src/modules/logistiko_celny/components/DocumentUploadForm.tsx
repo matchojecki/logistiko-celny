@@ -114,7 +114,7 @@ export default function DocumentUploadForm({ documents, shipmentId, onReparse }:
       </div>
 
       {previewDocId && (
-        <div style={{ height: '500px' }}>
+        <div style={{ height: '75vh' }}>
           <PdfProofViewer
             shipmentId={shipmentId}
             documents={documents.map((d) => ({ id: d.id, documentType: d.documentType, fileName: d.fileName }))}

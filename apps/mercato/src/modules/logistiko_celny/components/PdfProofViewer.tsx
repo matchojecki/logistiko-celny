@@ -122,6 +122,7 @@ export default function PdfProofViewer({
   const [zoomLevel, setZoomLevel] = React.useState(1.0)
   const pdfDocRef = React.useRef<PDFDocumentProxy | null>(null)
   const cachedDocIdRef = React.useRef<string | null>(null)
+  const renderTaskRef = React.useRef<{ cancel: () => void } | null>(null)
 
   const clampZoom = (z: number) => Math.min(3.0, Math.max(0.5, Math.round(z * 100) / 100))
 
@@ -220,7 +221,17 @@ export default function PdfProofViewer({
 
         const ctx = canvas.getContext('2d')
         if (!ctx) return
-        await page.render({ canvasContext: ctx, viewport }).promise
+
+        // Cancel any in-flight render before starting a new one
+        if (renderTaskRef.current) {
+          renderTaskRef.current.cancel()
+          renderTaskRef.current = null
+        }
+
+        const renderTask = page.render({ canvasContext: ctx, viewport })
+        renderTaskRef.current = renderTask
+        await renderTask.promise
+        renderTaskRef.current = null
 
         // Get text layer for highlighting
         const textContent = await page.getTextContent()
@@ -269,6 +280,9 @@ export default function PdfProofViewer({
           setHighlights([])
         }
       } catch (renderError) {
+        // Ignore cancellation errors (expected when a new render supersedes this one)
+        const message = renderError instanceof Error ? renderError.message : String(renderError)
+        if (message.includes('cancelled') || message.includes('Rendering cancelled')) return
         if (!cancelled) {
           console.error('[PdfProofViewer] Render error:', renderError)
           setError('Failed to render PDF')
@@ -277,7 +291,13 @@ export default function PdfProofViewer({
     }
 
     renderPage()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel()
+        renderTaskRef.current = null
+      }
+    }
   }, [activeDocId, pdfDataCache, currentPage, highlightQuote, highlightPage, zoomLevel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (documents.length === 0) {

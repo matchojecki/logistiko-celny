@@ -1,0 +1,252 @@
+import { GoogleGenerativeAI } from '@google/generative-ai'
+import type { NormalizedDocument, DocumentType } from '../data/entities'
+
+const SYSTEM_INSTRUCTION = `You are a customs clearance specialist extracting structured data from shipping
+documents. Extract all fields exactly as they appear. Return ONLY a valid JSON
+object matching the schema provided.
+Rules:
+- Use null for missing fields
+- Numbers must be numeric types, not strings
+- All weights must be in kilograms
+- Dates must be ISO 8601 (YYYY-MM-DD)
+- Preserve currency codes exactly (USD, CNY, GBP, EUR)
+- Preserve quantity units exactly (SETS, UNITS, PCS, PACKAGES, PIECE)
+- Extract ALL product lines individually even if descriptions repeat
+- VIN numbers, chassis numbers, serial numbers go in vinOrSerial
+- Extract HS codes if present anywhere in the document`
+
+const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as JSON:
+{
+  "documentNumber": string | null,
+  "shipperName": string | null,
+  "shipperAddress": string | null,
+  "consigneeName": string | null,
+  "consigneeAddress": string | null,
+  "vessel": string | null,
+  "voyageNumber": string | null,
+  "loadingPort": string | null,
+  "dischargePort": string | null,
+  "shippedOnBoard": string | null,
+  "containerNumbers": string[] | null,
+  "totalGrossWeightKg": number | null,
+  "totalPackages": number | null,
+  "incoterms": string | null,
+  "productLines": [
+    {
+      "lineNumber": number,
+      "description": string,
+      "model": string | null,
+      "vinOrSerial": string | null,
+      "engineNumber": string | null,
+      "quantity": number | null,
+      "unit": string | null,
+      "grossWeightKg": number | null,
+      "hsCodeFromInvoice": string | null
+    }
+  ]
+}`
+
+const INVOICE_PROMPT = `Extract from this Commercial Invoice and return as JSON:
+{
+  "documentNumber": string | null,
+  "documentDate": string | null,
+  "shipperName": string | null,
+  "shipperAddress": string | null,
+  "consigneeName": string | null,
+  "consigneeAddress": string | null,
+  "vessel": string | null,
+  "loadingPort": string | null,
+  "dischargePort": string | null,
+  "incoterms": string | null,
+  "currency": string | null,
+  "totalValue": number | null,
+  "totalGrossWeightKg": number | null,
+  "totalNetWeightKg": number | null,
+  "totalPackages": number | null,
+  "productLines": [
+    {
+      "lineNumber": number,
+      "description": string,
+      "model": string | null,
+      "vinOrSerial": string | null,
+      "engineNumber": string | null,
+      "countryOfOrigin": string | null,
+      "quantity": number,
+      "unit": string,
+      "unitPrice": number | null,
+      "totalValue": number | null,
+      "currency": string | null,
+      "netWeightKg": number | null,
+      "grossWeightKg": number | null,
+      "hsCodeFromInvoice": string | null,
+      "incoterms": string | null
+    }
+  ]
+}`
+
+const PACKING_LIST_PROMPT = `Extract from this Packing List and return as JSON:
+{
+  "documentDate": string | null,
+  "invoiceReference": string | null,
+  "vessel": string | null,
+  "loadingPort": string | null,
+  "dischargePort": string | null,
+  "totalPackages": number | null,
+  "totalNetWeightKg": number | null,
+  "totalGrossWeightKg": number | null,
+  "productLines": [
+    {
+      "lineNumber": number,
+      "description": string,
+      "model": string | null,
+      "vinOrSerial": string | null,
+      "engineNumber": string | null,
+      "containerNumber": string | null,
+      "packages": number | null,
+      "netWeightKg": number | null,
+      "grossWeightKg": number | null,
+      "measurementCbm": number | null
+    }
+  ]
+}`
+
+const PROMPTS: Record<DocumentType, string> = {
+  bill_of_lading: BL_PROMPT,
+  commercial_invoice: INVOICE_PROMPT,
+  packing_list: PACKING_LIST_PROMPT,
+}
+
+export class DocumentParserService {
+  private genAI: GoogleGenerativeAI | null = null
+
+  private getGenAI(): GoogleGenerativeAI {
+    if (!this.genAI) {
+      const apiKey = process.env.GEMINI_API_KEY
+      if (!apiKey) {
+        throw new Error('GEMINI_API_KEY environment variable is not set')
+      }
+      this.genAI = new GoogleGenerativeAI(apiKey)
+    }
+    return this.genAI
+  }
+
+  async parseDocument(
+    pdfBase64: string,
+    documentType: DocumentType,
+  ): Promise<{ extracted: NormalizedDocument | null; parseError: string | null }> {
+    try {
+      const model = this.getGenAI().getGenerativeModel({
+        model: 'gemini-3.1-flash-lite-preview',
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0,
+          maxOutputTokens: 8192,
+        },
+        systemInstruction: SYSTEM_INSTRUCTION,
+      })
+
+      const result = await model.generateContent([
+        {
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: pdfBase64,
+          },
+        },
+        { text: PROMPTS[documentType] },
+      ])
+
+      const responseText = result.response.text()
+      const extracted = JSON.parse(responseText) as NormalizedDocument
+      return { extracted, parseError: null }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[logistiko_celny] Failed to parse ${documentType}:`, message)
+      return { extracted: null, parseError: message }
+    }
+  }
+
+  /**
+   * Use AI to detect the document type from PDF content.
+   * Used as a fallback when filename-based detection fails (e.g., UUID filenames).
+   */
+  async detectDocumentType(pdfBase64: string): Promise<DocumentType | null> {
+    const result = await this.detectDocumentTypeAndIdentifiers(pdfBase64)
+    return result?.type ?? null
+  }
+
+  /**
+   * Use AI to detect the document type AND extract key identifiers from PDF content.
+   * Identifiers (BL number, invoice number, shipper, vessel) are used for smart grouping
+   * when filenames don't carry semantic meaning.
+   */
+  async detectDocumentTypeAndIdentifiers(
+    pdfBase64: string,
+  ): Promise<{ type: DocumentType; blNumber?: string; invoiceNumber?: string; shipperName?: string; vessel?: string } | null> {
+    try {
+      const model = this.getGenAI().getGenerativeModel({
+        model: 'gemini-3.1-flash-lite-preview',
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0,
+          maxOutputTokens: 512,
+        },
+      })
+
+      const result = await model.generateContent([
+        {
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: pdfBase64,
+          },
+        },
+        {
+          text: `Classify this shipping/customs document and extract key identifiers. Return JSON:
+{
+  "type": "bill_of_lading" | "commercial_invoice" | "packing_list" | "unknown",
+  "blNumber": "B/L or Sea Waybill number if visible, else null",
+  "invoiceNumber": "invoice number or reference if visible, else null",
+  "shipperName": "shipper/exporter/seller company name if visible, else null",
+  "vessel": "vessel/ship name if visible, else null"
+}
+
+Rules:
+- "bill_of_lading": Bill of Lading, Sea Waybill, B/L, transport document with carrier/vessel/port info
+- "commercial_invoice": Commercial Invoice, Faktura, document with prices/values/payment terms
+- "packing_list": Packing List, document with package dimensions/weights/container details
+- "unknown": if you cannot determine the type
+- Extract identifiers even if they appear as references (e.g., "Invoice No." on a packing list)
+- Return null for identifiers not found in the document`,
+        },
+      ])
+
+      const responseText = result.response.text()
+      const parsed = JSON.parse(responseText) as {
+        type: string
+        blNumber?: string | null
+        invoiceNumber?: string | null
+        shipperName?: string | null
+        vessel?: string | null
+      }
+
+      if (
+        parsed.type === 'bill_of_lading' ||
+        parsed.type === 'commercial_invoice' ||
+        parsed.type === 'packing_list'
+      ) {
+        return {
+          type: parsed.type,
+          blNumber: parsed.blNumber ?? undefined,
+          invoiceNumber: parsed.invoiceNumber ?? undefined,
+          shipperName: parsed.shipperName ?? undefined,
+          vessel: parsed.vessel ?? undefined,
+        }
+      }
+
+      return null
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error('[logistiko_celny] AI document type detection failed:', message)
+      return null
+    }
+  }
+}

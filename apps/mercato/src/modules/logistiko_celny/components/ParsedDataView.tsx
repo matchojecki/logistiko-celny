@@ -1,0 +1,112 @@
+"use client"
+import * as React from 'react'
+
+interface ParsedDocumentData {
+  id: string
+  documentType: 'bill_of_lading' | 'commercial_invoice' | 'packing_list'
+  fileName: string
+  extracted: Record<string, unknown> | null
+  parseError: string | null
+}
+
+interface ParsedDataViewProps {
+  documents: ParsedDocumentData[]
+}
+
+const FIELDS = [
+  { key: 'documentNumber', label: 'Document Number' },
+  { key: 'documentDate', label: 'Date' },
+  { key: 'shipperName', label: 'Shipper' },
+  { key: 'consigneeName', label: 'Consignee' },
+  { key: 'vessel', label: 'Vessel' },
+  { key: 'voyageNumber', label: 'Voyage' },
+  { key: 'loadingPort', label: 'Port of Loading' },
+  { key: 'dischargePort', label: 'Port of Discharge' },
+  { key: 'incoterms', label: 'Incoterms' },
+  { key: 'totalGrossWeightKg', label: 'Gross Weight (KG)' },
+  { key: 'totalNetWeightKg', label: 'Net Weight (KG)' },
+  { key: 'totalPackages', label: 'Total Packages' },
+  { key: 'totalValue', label: 'Total Value' },
+  { key: 'currency', label: 'Currency' },
+  { key: 'shippedOnBoard', label: 'Shipped on Board' },
+  { key: 'containerNumbers', label: 'Container Numbers' },
+  { key: 'invoiceReference', label: 'Invoice Reference' },
+]
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  bill_of_lading: 'B/L',
+  commercial_invoice: 'Invoice',
+  packing_list: 'Packing List',
+}
+
+function formatValue(value: unknown): string {
+  if (value == null) return '—'
+  if (Array.isArray(value)) return value.join(', ')
+  if (typeof value === 'number') return value.toLocaleString()
+  return String(value)
+}
+
+export default function ParsedDataView({ documents }: ParsedDataViewProps) {
+  const docTypes = ['bill_of_lading', 'commercial_invoice', 'packing_list'] as const
+  const extractedByType = new Map<string, Record<string, unknown>>()
+
+  for (const doc of documents) {
+    if (doc.extracted) {
+      extractedByType.set(doc.documentType, doc.extracted)
+    }
+  }
+
+  if (extractedByType.size === 0) {
+    return <p className="text-sm text-muted-foreground">No parsed data available yet.</p>
+  }
+
+  // Detect value differences for highlighting
+  function hasDifference(fieldKey: string): boolean {
+    const values = docTypes
+      .map((docType) => extractedByType.get(docType)?.[fieldKey])
+      .filter((value) => value != null)
+    if (values.length <= 1) return false
+    const stringValues = values.map((value) => formatValue(value))
+    return new Set(stringValues).size > 1
+  }
+
+  return (
+    <div className="rounded-lg border border-border overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border bg-muted/30">
+            <th className="text-left px-3 py-2 font-medium text-foreground w-40">Field</th>
+            {docTypes.map((docType) => (
+              <th key={docType} className="text-left px-3 py-2 font-medium text-foreground">
+                {DOC_TYPE_LABELS[docType]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {FIELDS.map((field) => {
+            const isDiff = hasDifference(field.key)
+            return (
+              <tr key={field.key} className={`border-b border-border ${isDiff ? 'bg-amber-500/10' : ''}`}>
+                <td className="px-3 py-1.5 font-medium text-xs text-muted-foreground">
+                  {field.label}
+                </td>
+                {docTypes.map((docType) => {
+                  const value = extractedByType.get(docType)?.[field.key]
+                  const formatted = formatValue(value)
+                  return (
+                    <td key={docType} className="px-3 py-1.5 text-xs">
+                      <span className={formatted === '—' ? 'text-muted-foreground' : 'text-foreground'}>
+                        {formatted}
+                      </span>
+                    </td>
+                  )
+                })}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}

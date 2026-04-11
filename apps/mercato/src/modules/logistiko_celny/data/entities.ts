@@ -91,6 +91,25 @@ export interface Isztar4EnrichedResult {
   valid: boolean
 }
 
+// ── Tariff Tree interfaces (for grounded HS classification) ─────────
+
+export interface TariffTreeNode {
+  code?: string
+  description: string
+  children?: TariffTreeNode[]
+}
+
+export interface TariffTreePath {
+  chapterCode: string
+  chapterDescription: string
+  headingCode: string
+  headingDescription: string
+  leafCode: string
+  leafDescription: string
+  reasoning: string
+  alternativeHeadings?: { code: string; description: string; note: string }[]
+}
+
 export type ShipmentStatus = 'uploading' | 'parsing' | 'ready' | 'error'
 export type DocumentType = 'bill_of_lading' | 'commercial_invoice' | 'packing_list'
 export type CheckStatus = 'ok' | 'mismatch' | 'missing' | 'warning'
@@ -261,6 +280,12 @@ export class HsClassification {
 
   @Property({ name: 'isztar4_results', type: 'jsonb', nullable: true })
   isztar4Results?: Isztar4EnrichedResult[] | null
+
+  @Property({ name: 'tariff_tree', type: 'jsonb', nullable: true })
+  tariffTree?: TariffTreeNode | null
+
+  @Property({ name: 'ai_path', type: 'jsonb', nullable: true })
+  aiPath?: TariffTreePath | null
 
   @Property({ name: 'selected_hs_code', type: 'text', nullable: true })
   selectedHsCode?: string | null

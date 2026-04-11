@@ -13,7 +13,14 @@ Rules:
 - Preserve quantity units exactly (SETS, UNITS, PCS, PACKAGES, PIECE)
 - Extract ALL product lines individually even if descriptions repeat
 - VIN numbers, chassis numbers, serial numbers go in vinOrSerial
-- Extract HS codes if present anywhere in the document`
+- Extract HS codes if present anywhere in the document
+Language handling:
+- All output values MUST be in English
+- If the document is in a non-English language, translate field values to English
+- Company names, vessel names: transliterate to Latin script, do not translate
+- Port names: use standard English name (e.g., Shanghai, Gdynia, Hamburg)
+- Product descriptions: translate to English, preserving technical specifications and model numbers
+- Preserve original numbers, codes, dates, identifiers, and currency codes exactly as-is`
 
 const BL_PROMPT = `Extract from this Bill of Lading or Sea Waybill and return as JSON:
 {

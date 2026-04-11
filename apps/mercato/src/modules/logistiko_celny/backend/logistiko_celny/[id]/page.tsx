@@ -45,12 +45,31 @@ interface Isztar4ResultData {
   valid: boolean
 }
 
+interface TariffTreeNodeData {
+  code?: string
+  description: string
+  children?: TariffTreeNodeData[]
+}
+
+interface TariffTreePathData {
+  chapterCode: string
+  chapterDescription: string
+  headingCode: string
+  headingDescription: string
+  leafCode: string
+  leafDescription: string
+  reasoning: string
+  alternativeHeadings?: { code: string; description: string; note: string }[]
+}
+
 interface HsClassificationData {
   id: string
   lineNumber: number
   productDescription: string
   aiSuggestions: HsSuggestionData[]
   isztar4Results: Isztar4ResultData[]
+  tariffTree?: TariffTreeNodeData | null
+  aiPath?: TariffTreePathData | null
   selectedHsCode: string | null
   selectedDescription: string | null
   selectedDutyRate: string | null

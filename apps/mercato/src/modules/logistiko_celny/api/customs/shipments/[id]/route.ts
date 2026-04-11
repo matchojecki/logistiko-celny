@@ -94,6 +94,8 @@ export async function GET(req: Request, context: { params: Record<string, string
       productDescription: classification.productDescription,
       aiSuggestions: classification.aiSuggestions,
       isztar4Results: classification.isztar4Results ?? [],
+      tariffTree: classification.tariffTree ?? null,
+      aiPath: classification.aiPath ?? null,
       selectedHsCode: classification.selectedHsCode ?? null,
       selectedDescription: classification.selectedDescription ?? null,
       selectedDutyRate: classification.selectedDutyRate ?? null,

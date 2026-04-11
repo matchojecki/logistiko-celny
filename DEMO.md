@@ -48,18 +48,35 @@ The system runs **19 automated cross-checks** across all document pairs:
 
 Results shown with color-coded status: green OK, yellow warning (e.g., likely containers-vs-pieces), red mismatch, grey missing.
 
-### 4. HS Code Classification
+### 4. HS Code Classification — Tariff Tree Navigator
 For each product line:
-- Click "Find HS Codes" → Gemini suggests 1-5 plausible 10-digit CN codes with confidence levels and reasoning
-  - The number of suggestions adapts: clear-cut products get 1-2, ambiguous ones get up to 5
-  - Low-confidence filler suggestions are filtered out when there are enough high/medium matches
-- Each suggestion is enriched in real-time from the **ISZTAR4 Polish Customs API**:
+- Click "Classify Products" to run ISZTAR4-grounded classification
+- The system uses a 2-step Gemini + ISZTAR4 approach:
+  1. **Chapter identification**: Gemini identifies 1-3 plausible HS chapters (2-digit) for the product
+  2. **Tree navigation**: The system fetches the real tariff tree for the primary chapter from ISZTAR4, then Gemini navigates it to pick a 10-digit code
+- The result is shown as an **interactive Tariff Tree** — a collapsible, recursive view of the official EU Combined Nomenclature:
+  - AI-recommended path highlighted in green and auto-expanded
+  - Alternative headings the AI considered marked in amber with notes
+  - All 10-digit leaf codes are clickable to select
+  - Nodes outside the AI path are collapsed by default
+  - Disclaimer: "AI highlights a path... review alternatives and make the final classification decision"
+- Each selected code is enriched from **ISZTAR4 Polish Customs API**:
   - Official tariff description
   - ERGA OMNES duty rate (e.g., "4.5%", "EUR 22 / 100 kg")
   - Supplementary unit requirements
-  - Non-tariff measures — shown as expandable tags that reveal conditions, required certificates, and EU regulation references on click
-- Select a code or type one manually — manual codes get full ISZTAR4 enrichment and appear as a first-class suggestion card (with a "Manual" badge), replacing any previous manual entry
+  - Non-tariff measures with expandable conditions, certificates, and regulation links
+- Backward-compatible flat suggestion cards shown for legacy data (pre-tree classifications)
+- Select a code from the tree or type one manually — manual codes get full ISZTAR4 enrichment
 - Classification history shows previously used codes for similar products
+- **Fallback**: If ISZTAR4 tree fetch fails, the system falls back to direct Gemini suggestion (ungrounded)
+
+### 5. Multi-Language Support
+- Documents in non-English languages (Chinese, Arabic, etc.) are automatically handled:
+  - Field values translated to English in the extraction output
+  - Company names and vessel names transliterated to Latin script (not translated)
+  - Port names standardized to English names
+  - Product descriptions translated while preserving technical specs
+  - Numbers, codes, dates, and identifiers preserved exactly
 
 ### 5. Export
 Export shipment data as structured JSON or **WinSAD CSV** (the format Polish customs brokers actually use).
@@ -71,13 +88,13 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 ### Stats
 | Metric | Count |
 |--------|-------|
-| Source files | 37 |
-| Lines of code (excl. tests) | 5,433 |
-| Test lines | 1,585 |
-| Unit tests | 178 (all passing) |
+| Source files | 39 |
+| Lines of code (excl. tests) | 6,100+ |
+| Test lines | 1,850+ |
+| Unit tests | 202 (all passing) |
 | API routes | 10 |
 | UI pages | 2 |
-| UI components | 7 |
+| UI components | 8 |
 | MikroORM entities | 4 |
 | Services | 4 |
 | Consistency checks | 19 |
@@ -89,10 +106,10 @@ logistiko_celny/
 ├── services/       # DocumentParser, ConsistencyChecker, Isztar4, batch-utils
 ├── api/            # 10 REST endpoints with OpenAPI specs
 ├── backend/        # List page + detail page (5 tabs)
-├── components/     # 7 React components
-├── migrations/     # PostgreSQL migration
+├── components/     # 8 React components (incl. TariffTreeView)
+├── migrations/     # PostgreSQL migrations
 ├── seed/           # Demo data seeder
-├── __tests__/      # 162 unit tests across 3 files
+├── __tests__/      # 202 unit tests across 4 files
 └── index/di/acl/setup/cli  # Module scaffolding
 ```
 
@@ -101,9 +118,12 @@ logistiko_celny/
 **Google Gemini AI** (`gemini-3.1-flash-lite-preview`)
 - PDF parsing: sends base64 PDF as inline data, structured JSON extraction (30+ fields per document type)
 - Document type detection: identifies B/L vs Invoice vs Packing List from content
-- HS code suggestion: generates 5 candidates with confidence and reasoning
+- HS chapter identification: identifies 1-3 plausible chapters for a product description
+- Tariff tree navigation: navigates the real ISZTAR4 tariff tree to pick a 10-digit code
+- Multi-language support: translates/transliterates non-English documents to English
 
 **ISZTAR4 Polish Customs API** (`ext-isztar4.mf.gov.pl`)
+- Goods nomenclature tree: fetches full tariff tree by section (21 sections, cached 24h)
 - Live tariff data lookup by 10-digit CN code
 - Returns duty rates, supplementary units, non-tariff measures
 - No authentication required, public REST API
@@ -116,7 +136,7 @@ logistiko_celny/
 
 **ConsistencyCheck** — one per cross-check result. Stores field name, source documents, both values, status (ok/mismatch/missing), and discrepancy description.
 
-**HsClassification** — one per product line. Stores AI suggestions, ISZTAR4 enrichment results, and the user's selected code with duty rate.
+**HsClassification** — one per product line. Stores the tariff tree (chapter subtree from ISZTAR4), AI navigation path with reasoning and alternatives, backward-compat AI suggestions, ISZTAR4 enrichment results, and the user's selected code with duty rate.
 
 ---
 
@@ -236,6 +256,34 @@ The merge never overwrites existing invoice weight data — it only fills in mis
 
 **Solution**: Expanded all three Gemini extraction prompts to capture 30+ structured fields. Added contextual "Notes" sections to each prompt explaining domain distinctions (e.g., "place of receipt is the inland origin, port of loading is the sea port"). Updated the `NormalizedDocument` interface with 12 new top-level fields and `ProductLine` with 2 new per-line fields. Extended the ParsedDataView UI component from 17 to 30 displayed fields, and added optional Container and CBM columns to the ProductLinesSummary table. Added 2 new consistency checks (buyer name, total volume CBM) bringing the total to 19. All new fields live in existing JSONB columns — no database migration needed.
 
+### 14. HS Classification Grounding (the Tariff Tree Navigator)
+
+**Problem**: The original HS classification flow had Gemini generate 10-digit CN codes directly. While codes were validated against ISZTAR4 (checking existence), this was not true "grounding" — verifying a code exists in the tariff schedule does not verify it's correct for a specific product. A "Verified in ISZTAR4" badge would be misleading. Even human customs brokers frequently disagree on classification — it's an interpretive exercise.
+
+**Solution**: Replaced the entire classification flow with a 2-step Tariff Tree Navigator:
+1. **Chapter identification**: Gemini identifies 1-3 plausible HS chapters (2-digit codes) for the product
+2. **Tree navigation**: Fetch the real tariff tree from ISZTAR4 for the primary chapter, render it as indented text, and have Gemini navigate it to select a heading and leaf code — constrained to only pick codes that exist in the tree
+
+The UI shows the full tariff tree as a recursive, collapsible component with:
+- AI-recommended path auto-expanded and highlighted in green
+- Alternative headings the AI considered marked in amber
+- All 10-digit leaf codes clickable to select
+- A clear disclaimer: the AI is a research assistant, not a classification authority
+
+**Key technical details**:
+- ISZTAR4 nomenclature tree endpoint returns one HS section per page (21 pages total)
+- Chapter-to-page mapping derived from live testing (e.g., chapters 84-85 → page 16)
+- Section data cached in-memory with 24h TTL (tariff changes published annually on Jan 1)
+- Tree trimmed to single chapter before rendering (large sections like page 16 are 395KB)
+- Post-navigation validation: if Gemini picks a leaf code not in the tree, falls back to first valid code under the heading
+- Full fallback to ungrounded Gemini suggestion if ISZTAR4 fetch or tree navigation fails
+
+### 15. Multi-Language Document Handling
+
+**Problem**: Non-English documents (Chinese, Arabic, etc.) could produce non-Latin field values, breaking consistency checks (fuzzy string matching assumes Latin characters) and HS classification (product descriptions in foreign scripts are meaningless to Gemini for tariff classification).
+
+**Solution**: Added language handling rules to the Gemini system instruction for document parsing. The rules translate field values to English, transliterate company/vessel names to Latin script without translation, use standard English port names, and preserve all numeric identifiers exactly. This is a prompt-only change — no code modification needed, but it ensures downstream consistency checks and HS classification work correctly regardless of source document language.
+
 ---
 
 ## Key Technical Decisions
@@ -249,8 +297,10 @@ We store PDF base64 in a `text` column (`ParsedDocument.fileData`) with MikroORM
 - Reliable JSON output with `responseMimeType: 'application/json'`
 - Available on our API key (gemini-2.0-flash and 2.0-flash-lite were "no longer available to new users")
 
-### Why 5 HS Code Suggestions?
-Customs classification is subjective — the same product can legitimately fall under different HS headings depending on material, use case, or interpretation. Showing 5 candidates with confidence levels lets the broker make an informed decision rather than blindly trusting a single AI suggestion. The ISZTAR4 enrichment then shows the real-world implications (duty rates, restrictions) of each choice.
+### Why the Tariff Tree Navigator Instead of Direct AI Suggestions?
+Customs classification is subjective — the same product can legitimately fall under different HS headings depending on material, use case, or interpretation. Direct AI code suggestions are "ungrounded" — the AI can generate plausible-looking codes that may not exist, or exist but classify entirely different products. Even validating codes against ISZTAR4 only proves existence, not correctness.
+
+The Tariff Tree Navigator solves this by constraining the AI to the real tariff tree: every code shown comes from ISZTAR4, and the broker sees the full decision context — the heading alternatives, the subheading branches, and the AI's reasoning at each level. The broker makes the final call with full visibility, not blind trust in an AI pick.
 
 ### Why Word-Set Fuzzy Matching?
 Port names, company names, and vessel names come from different documents authored by different people. "MOJI PORT, JAPAN" and "Moji Port in Japan" are the same place. Simple string equality or even substring matching fails. Word-set comparison with filler-word stripping handles the real-world messiness of international shipping documents.
@@ -265,7 +315,7 @@ Port names, company names, and vessel names come from different documents author
 - **OpenAPI docs**: All 10 routes have full OpenAPI specifications
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
-- **178 unit tests**: Covering parsing, consistency checks (19 cross-checks), batch grouping edge cases, weight merging
+- **202 unit tests**: Covering parsing, consistency checks (19 cross-checks), batch grouping edge cases, weight merging, tariff tree traversal
 - **Clean build**: TypeScript strict mode, no warnings
 
 ---

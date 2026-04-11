@@ -1,5 +1,6 @@
 "use client"
 import * as React from 'react'
+import TariffTreeView from './TariffTreeView'
 
 interface HsSuggestionData {
   hsCode: string
@@ -28,12 +29,31 @@ interface Isztar4ResultData {
   valid: boolean
 }
 
+interface TariffTreeNodeData {
+  code?: string
+  description: string
+  children?: TariffTreeNodeData[]
+}
+
+interface TariffTreePathData {
+  chapterCode: string
+  chapterDescription: string
+  headingCode: string
+  headingDescription: string
+  leafCode: string
+  leafDescription: string
+  reasoning: string
+  alternativeHeadings?: { code: string; description: string; note: string }[]
+}
+
 interface HsClassificationData {
   id: string
   lineNumber: number
   productDescription: string
   aiSuggestions: HsSuggestionData[]
   isztar4Results: Isztar4ResultData[]
+  tariffTree?: TariffTreeNodeData | null
+  aiPath?: TariffTreePathData | null
   selectedHsCode: string | null
   selectedDescription: string | null
   selectedDutyRate: string | null
@@ -342,6 +362,29 @@ export default function HsClassificationPanel({
     }
   }
 
+  const handleTreeSelect = async (lineNumber: number, code: string, description: string) => {
+    setSelecting(`${lineNumber}-${code}`)
+    try {
+      const response = await fetch(`/api/logistiko_celny/customs/shipments/${shipmentId}/lines/${lineNumber}/select-hs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hsCode: code,
+          description,
+          dutyRate: null,
+          enrich: true,
+        }),
+      })
+      if (response.ok) {
+        onRefresh()
+      }
+    } catch {
+      // ignore
+    } finally {
+      setSelecting(null)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center">
@@ -351,7 +394,7 @@ export default function HsClassificationPanel({
           disabled={classifying || productLines.length === 0}
           className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
         >
-          {classifying ? 'Classifying...' : 'Find HS Codes'}
+          {classifying ? 'Classifying...' : 'Classify Products'}
         </button>
       </div>
 
@@ -363,7 +406,7 @@ export default function HsClassificationPanel({
 
       {classifications.length === 0 && !error && (
         <p className="text-sm text-muted-foreground">
-          No classifications yet. Click &quot;Find HS Codes&quot; to run AI-powered classification.
+          No classifications yet. Click &quot;Classify Products&quot; to run AI-powered classification.
         </p>
       )}
 
@@ -419,90 +462,108 @@ export default function HsClassificationPanel({
                     applying={historyApplying}
                   />
 
-                  {!hasSuggestions && (
-                    <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2">
-                      <p className="text-xs text-amber-300">
-                        AI classification returned no suggestions for this product line.
-                        This may be due to a temporary API issue. Click &quot;Find HS Codes&quot; to retry.
-                      </p>
-                    </div>
+                  {/* Tariff Tree view (grounded flow) */}
+                  {classification.tariffTree && (
+                    <TariffTreeView
+                      tree={classification.tariffTree}
+                      aiPath={classification.aiPath ?? null}
+                      selectedHsCode={classification.selectedHsCode}
+                      onSelectCode={(code, description) =>
+                        handleTreeSelect(classification.lineNumber, code, description)
+                      }
+                      selecting={selecting !== null}
+                    />
                   )}
 
-                  {classification.aiSuggestions.map((suggestion, suggestionIndex) => {
-                    const enrichment = classification.isztar4Results[suggestionIndex]
-                    const isThisSelected = classification.selectedHsCode === suggestion.hsCode
-                    const selectKey = `${classification.lineNumber}-${suggestion.hsCode}`
-                    const isManual = suggestion.source === 'manual'
+                  {/* Flat suggestion cards (fallback / old data) */}
+                  {!classification.tariffTree && (
+                    <>
+                      {!hasSuggestions && (
+                        <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+                          <p className="text-xs text-amber-300">
+                            AI classification returned no suggestions for this product line.
+                            This may be due to a temporary API issue. Click &quot;Classify Products&quot; to retry.
+                          </p>
+                        </div>
+                      )}
 
-                    return (
-                      <div
-                        key={`${suggestion.hsCode}-${suggestion.source ?? 'ai'}`}
-                        className={`rounded border p-3 ${isThisSelected ? 'border-green-500/40 bg-green-500/10' : 'border-border bg-card'}`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-sm font-bold text-foreground">{suggestion.hsCode}</span>
-                              {isManual ? (
-                                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs bg-purple-900/40 text-purple-300">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
-                                  manual
-                                </span>
-                              ) : (
-                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${confidenceColors[suggestion.confidence]}`}>
-                                  <span className={`w-1.5 h-1.5 rounded-full ${confidenceDots[suggestion.confidence]}`} />
-                                  {suggestion.confidence}
-                                </span>
-                              )}
-                              {isThisSelected && (
-                                <span className="text-green-400 text-xs font-medium">&#10003; Selected</span>
+                      {classification.aiSuggestions.map((suggestion, suggestionIndex) => {
+                        const enrichment = classification.isztar4Results[suggestionIndex]
+                        const isThisSelected = classification.selectedHsCode === suggestion.hsCode
+                        const selectKey = `${classification.lineNumber}-${suggestion.hsCode}`
+                        const isManual = suggestion.source === 'manual'
+
+                        return (
+                          <div
+                            key={`${suggestion.hsCode}-${suggestion.source ?? 'ai'}`}
+                            className={`rounded border p-3 ${isThisSelected ? 'border-green-500/40 bg-green-500/10' : 'border-border bg-card'}`}
+                          >
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-sm font-bold text-foreground">{suggestion.hsCode}</span>
+                                  {isManual ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs bg-purple-900/40 text-purple-300">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
+                                      manual
+                                    </span>
+                                  ) : (
+                                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${confidenceColors[suggestion.confidence]}`}>
+                                      <span className={`w-1.5 h-1.5 rounded-full ${confidenceDots[suggestion.confidence]}`} />
+                                      {suggestion.confidence}
+                                    </span>
+                                  )}
+                                  {isThisSelected && (
+                                    <span className="text-green-400 text-xs font-medium">&#10003; Selected</span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  {enrichment?.valid ? enrichment.description : suggestion.description}
+                                </p>
+                                <p className="text-xs text-muted-foreground mt-0.5 italic">
+                                  {suggestion.reasoning}
+                                </p>
+
+                                {/* ISZTAR4 enrichment data */}
+                                {enrichment && enrichment.valid && (
+                                  <div className="mt-2 flex flex-wrap gap-2 items-start">
+                                    {enrichment.dutyAmount && (
+                                      <span className="inline-flex items-center text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
+                                        Duty: {enrichment.dutyAmount}
+                                      </span>
+                                    )}
+                                    {enrichment.supplementaryUnit && (
+                                      <span className="inline-flex items-center text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded">
+                                        Unit: {enrichment.supplementaryUnit}
+                                      </span>
+                                    )}
+                                    {enrichment.nonTariffMeasures?.map((measure, measureIndex) => (
+                                      <MeasureTag key={measureIndex} measure={measure} />
+                                    ))}
+                                  </div>
+                                )}
+                                {enrichment && !enrichment.valid && (
+                                  <span className="inline-flex items-center text-xs text-muted-foreground mt-1">
+                                    ISZTAR4 data unavailable
+                                  </span>
+                                )}
+                              </div>
+
+                              {!isThisSelected && (
+                                <button
+                                  onClick={() => handleSelect(classification.lineNumber, suggestion, enrichment)}
+                                  disabled={selecting === selectKey}
+                                  className="ml-3 px-2.5 py-1 text-xs border border-border rounded hover:bg-muted disabled:opacity-50 shrink-0 text-foreground"
+                                >
+                                  {selecting === selectKey ? '...' : 'Select'}
+                                </button>
                               )}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {enrichment?.valid ? enrichment.description : suggestion.description}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-0.5 italic">
-                              {suggestion.reasoning}
-                            </p>
-
-                            {/* ISZTAR4 enrichment data */}
-                            {enrichment && enrichment.valid && (
-                              <div className="mt-2 flex flex-wrap gap-2 items-start">
-                                {enrichment.dutyAmount && (
-                                  <span className="inline-flex items-center text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded">
-                                    Duty: {enrichment.dutyAmount}
-                                  </span>
-                                )}
-                                {enrichment.supplementaryUnit && (
-                                  <span className="inline-flex items-center text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded">
-                                    Unit: {enrichment.supplementaryUnit}
-                                  </span>
-                                )}
-                                {enrichment.nonTariffMeasures?.map((measure, measureIndex) => (
-                                  <MeasureTag key={measureIndex} measure={measure} />
-                                ))}
-                              </div>
-                            )}
-                            {enrichment && !enrichment.valid && (
-                              <span className="inline-flex items-center text-xs text-muted-foreground mt-1">
-                                ISZTAR4 data unavailable
-                              </span>
-                            )}
                           </div>
-
-                          {!isThisSelected && (
-                            <button
-                              onClick={() => handleSelect(classification.lineNumber, suggestion, enrichment)}
-                              disabled={selecting === selectKey}
-                              className="ml-3 px-2.5 py-1 text-xs border border-border rounded hover:bg-muted disabled:opacity-50 shrink-0 text-foreground"
-                            >
-                              {selecting === selectKey ? '...' : 'Select'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                        )
+                      })}
+                    </>
+                  )}
 
                   {/* Manual HS code input */}
                   <div className="rounded border border-dashed border-border p-3 bg-card">

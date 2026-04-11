@@ -50,7 +50,7 @@ export async function POST(req: Request, context: { params: Record<string, strin
   // Classify all product lines in parallel
   const errors: string[] = []
   const classificationPromises = productLines.map(async (line) => {
-    const { suggestions, enriched, error } = await isztar4Service.classifyProductLine(line)
+    const { suggestions, enriched, tariffTree, aiPath, error } = await isztar4Service.classifyProductLine(line)
     if (error) {
       errors.push(`Line ${line.lineNumber} (${line.description}): ${error}`)
     }
@@ -60,6 +60,8 @@ export async function POST(req: Request, context: { params: Record<string, strin
       productDescription: line.description,
       aiSuggestions: suggestions,
       isztar4Results: enriched,
+      tariffTree: tariffTree ?? null,
+      aiPath: aiPath ?? null,
       tenantId: auth.tenantId!,
       organizationId: auth.orgId ?? shipment.organizationId,
       createdAt: new Date(),
@@ -76,6 +78,8 @@ export async function POST(req: Request, context: { params: Record<string, strin
       productDescription: classification.productDescription,
       aiSuggestions: classification.aiSuggestions,
       isztar4Results: classification.isztar4Results ?? [],
+      tariffTree: classification.tariffTree ?? null,
+      aiPath: classification.aiPath ?? null,
     })),
     ...(errors.length > 0 ? { errors } : {}),
   })

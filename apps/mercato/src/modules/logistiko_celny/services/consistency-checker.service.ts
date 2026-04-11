@@ -213,10 +213,21 @@ export class ConsistencyCheckerService {
     // Total packages: B/L vs Packing List (exact)
     if (blDoc && packingListDoc) {
       results.push(checkNumeric(
-        'Total packages',
-        'totalPackages',
+        'Total packages (B/L vs Packing List)',
+        'totalPackages_bl_pl',
         'B/L', 'Packing List',
         blDoc.totalPackages, packingListDoc.totalPackages,
+        0, '',
+      ))
+    }
+
+    // Total packages: Invoice vs Packing List (exact)
+    if (invoiceDoc && packingListDoc) {
+      results.push(checkNumeric(
+        'Total packages (Invoice vs Packing List)',
+        'totalPackages_inv_pl',
+        'Invoice', 'Packing List',
+        invoiceDoc.totalPackages, packingListDoc.totalPackages,
         0, '',
       ))
     }
@@ -224,10 +235,20 @@ export class ConsistencyCheckerService {
     // Vessel name: B/L vs Packing List (fuzzy)
     if (blDoc && packingListDoc) {
       results.push(checkString(
-        'Vessel name',
-        'vessel',
+        'Vessel name (B/L vs Packing List)',
+        'vessel_bl_pl',
         'B/L', 'Packing List',
         blDoc.vessel, packingListDoc.vessel,
+      ))
+    }
+
+    // Vessel name: B/L vs Invoice (fuzzy)
+    if (blDoc && invoiceDoc) {
+      results.push(checkString(
+        'Vessel name (B/L vs Invoice)',
+        'vessel_bl_inv',
+        'B/L', 'Invoice',
+        blDoc.vessel, invoiceDoc.vessel,
       ))
     }
 
@@ -264,10 +285,50 @@ export class ConsistencyCheckerService {
     // Loading port: B/L vs Invoice (fuzzy)
     if (blDoc && invoiceDoc) {
       results.push(checkString(
-        'Loading port',
-        'loadingPort',
+        'Loading port (B/L vs Invoice)',
+        'loadingPort_bl_inv',
         'B/L', 'Invoice',
         blDoc.loadingPort, invoiceDoc.loadingPort,
+      ))
+    }
+
+    // Loading port: B/L vs Packing List (fuzzy)
+    if (blDoc && packingListDoc) {
+      results.push(checkString(
+        'Loading port (B/L vs Packing List)',
+        'loadingPort_bl_pl',
+        'B/L', 'Packing List',
+        blDoc.loadingPort, packingListDoc.loadingPort,
+      ))
+    }
+
+    // Discharge port: B/L vs Invoice (fuzzy)
+    if (blDoc && invoiceDoc) {
+      results.push(checkString(
+        'Discharge port (B/L vs Invoice)',
+        'dischargePort_bl_inv',
+        'B/L', 'Invoice',
+        blDoc.dischargePort, invoiceDoc.dischargePort,
+      ))
+    }
+
+    // Discharge port: B/L vs Packing List (fuzzy)
+    if (blDoc && packingListDoc) {
+      results.push(checkString(
+        'Discharge port (B/L vs Packing List)',
+        'dischargePort_bl_pl',
+        'B/L', 'Packing List',
+        blDoc.dischargePort, packingListDoc.dischargePort,
+      ))
+    }
+
+    // Discharge port: Invoice vs Packing List (fuzzy)
+    if (invoiceDoc && packingListDoc) {
+      results.push(checkString(
+        'Discharge port (Invoice vs Packing List)',
+        'dischargePort_inv_pl',
+        'Invoice', 'Packing List',
+        invoiceDoc.dischargePort, packingListDoc.dischargePort,
       ))
     }
 

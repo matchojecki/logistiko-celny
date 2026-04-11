@@ -8,6 +8,7 @@ import { ConsistencyCheckerService } from '../../../services/consistency-checker
 import { ConsistencyCheck } from '../../../data/entities'
 import { shipmentListQuerySchema } from '../../../data/validators'
 import { shipmentsListOpenApi } from '../../../api/openapi'
+import { mergeWeightsFromPackingList } from '../../../services/batch-utils'
 import type { DocumentType, NormalizedDocument } from '../../../data/entities'
 
 export const metadata = {
@@ -199,7 +200,7 @@ async function parseAndCheck(
 
   if (invoiceData) {
     shipment.invoiceNumber = invoiceData.documentNumber ?? null
-    shipment.productLines = invoiceData.productLines ?? null
+    shipment.productLines = mergeWeightsFromPackingList(invoiceData, extractedByType['packing_list'] ?? null) ?? invoiceData.productLines ?? null
   }
 
   // Run consistency checks

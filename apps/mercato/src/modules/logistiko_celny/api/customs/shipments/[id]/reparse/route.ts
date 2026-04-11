@@ -7,6 +7,7 @@ import { DocumentParserService } from '../../../../../services/document-parser.s
 import { ConsistencyCheckerService } from '../../../../../services/consistency-checker.service'
 import { reparseOpenApi } from '../../../../../api/openapi'
 import type { NormalizedDocument } from '../../../../../data/entities'
+import { mergeWeightsFromPackingList } from '../../../../../services/batch-utils'
 
 export const metadata = {
   POST: { requireAuth: true, requireFeatures: ['logistiko_celny.manage'] },
@@ -75,7 +76,7 @@ export async function POST(req: Request, context: { params: Record<string, strin
 
   if (invoiceData) {
     shipment.invoiceNumber = invoiceData.documentNumber ?? null
-    shipment.productLines = invoiceData.productLines ?? null
+    shipment.productLines = mergeWeightsFromPackingList(invoiceData, extractedByType['packing_list'] ?? null) ?? invoiceData.productLines ?? null
   }
 
   // Re-run consistency checks

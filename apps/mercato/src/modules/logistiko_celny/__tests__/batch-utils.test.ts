@@ -4,8 +4,10 @@ import {
   autoAssignGroups,
   isUuidFilename,
   smartGroupByIdentifiers,
+  mergeWeightsFromPackingList,
   type FileWithIdentifiers,
 } from '../services/batch-utils'
+import type { NormalizedDocument } from '../data/entities'
 
 describe('batch-utils', () => {
   describe('detectDocumentType', () => {
@@ -960,6 +962,137 @@ describe('batch-utils', () => {
       // Only one group has Beta Corp + Ship Beta → unambiguous match
       const groupB = result.find((g) => g.bl === 'bl2.pdf')!
       expect(groupB.invoice).toBe('inv.pdf')
+    })
+  })
+
+  describe('mergeWeightsFromPackingList', () => {
+    it('returns null when invoice has no product lines', () => {
+      const invoice: NormalizedDocument = { productLines: undefined }
+      const pl: NormalizedDocument = {
+        productLines: [{ lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', grossWeightKg: 100, netWeightKg: 90 }],
+      }
+      expect(mergeWeightsFromPackingList(invoice, pl)).toBeNull()
+    })
+
+    it('returns invoice lines unchanged when PL is null', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [{ lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', unitPrice: 50, totalValue: 500 }],
+      }
+      const result = mergeWeightsFromPackingList(invoice, null)
+      expect(result).toHaveLength(1)
+      expect(result![0].grossWeightKg).toBeUndefined()
+    })
+
+    it('merges weight data by lineNumber when line counts match', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'UNITS', unitPrice: 30700, totalValue: 30700 },
+          { lineNumber: 2, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'UNITS', unitPrice: 30700, totalValue: 30700 },
+          { lineNumber: 3, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'UNITS', unitPrice: 30700, totalValue: 30700 },
+        ],
+      }
+      const pl: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'PCS', grossWeightKg: 5600, netWeightKg: 5600 },
+          { lineNumber: 2, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'PCS', grossWeightKg: 5600, netWeightKg: 5600 },
+          { lineNumber: 3, description: 'FAW 4x2 Chassis', quantity: 1, unit: 'PCS', grossWeightKg: 5600, netWeightKg: 5600 },
+        ],
+      }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result).toHaveLength(3)
+      for (const line of result) {
+        expect(line.grossWeightKg).toBe(5600)
+        expect(line.netWeightKg).toBe(5600)
+        // Pricing preserved from invoice
+        expect(line.unitPrice).toBe(30700)
+      }
+    })
+
+    it('sums weights from per-container PL breakdown when line counts differ', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'TYRES 33 00/R51', quantity: 24, unit: 'PCS', unitPrice: 16958, totalValue: 406992 },
+        ],
+      }
+      const pl: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'TYRES 33 00/R51', quantity: 8, unit: 'SETS', grossWeightKg: 18722, netWeightKg: 18722 },
+          { lineNumber: 2, description: 'TYRES 33 00/R51', quantity: 8, unit: 'SETS', grossWeightKg: 18722, netWeightKg: 18722 },
+          { lineNumber: 3, description: 'TYRES 33 00/R51', quantity: 8, unit: 'SETS', grossWeightKg: 18723, netWeightKg: 18723 },
+        ],
+      }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result).toHaveLength(1)
+      expect(result[0].grossWeightKg).toBe(18722 + 18722 + 18723)
+      expect(result[0].netWeightKg).toBe(18722 + 18722 + 18723)
+      expect(result[0].unitPrice).toBe(16958)
+    })
+
+    it('handles mixed products with per-container breakdown', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Steel Rods', quantity: 100, unit: 'PCS' },
+          { lineNumber: 2, description: 'Copper Wire', quantity: 50, unit: 'KG' },
+        ],
+      }
+      const pl: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Steel Rods', quantity: 50, unit: 'PCS', grossWeightKg: 2000, netWeightKg: 1800 },
+          { lineNumber: 2, description: 'Steel Rods', quantity: 50, unit: 'PCS', grossWeightKg: 2000, netWeightKg: 1800 },
+          { lineNumber: 3, description: 'Copper Wire', quantity: 50, unit: 'KG', grossWeightKg: 500, netWeightKg: 450 },
+        ],
+      }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result).toHaveLength(2)
+      expect(result[0].grossWeightKg).toBe(4000)
+      expect(result[0].netWeightKg).toBe(3600)
+      expect(result[1].grossWeightKg).toBe(500)
+      expect(result[1].netWeightKg).toBe(450)
+    })
+
+    it('does not overwrite existing invoice weight data', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', grossWeightKg: 999, netWeightKg: 888 },
+        ],
+      }
+      const pl: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', grossWeightKg: 100, netWeightKg: 90 },
+        ],
+      }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result[0].grossWeightKg).toBe(999)
+      expect(result[0].netWeightKg).toBe(888)
+    })
+
+    it('does not mutate the original invoice productLines', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS' },
+        ],
+      }
+      const pl: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', grossWeightKg: 100, netWeightKg: 90 },
+        ],
+      }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result[0].grossWeightKg).toBe(100)
+      expect(invoice.productLines![0].grossWeightKg).toBeUndefined()
+    })
+
+    it('returns invoice lines unchanged when PL has no product lines', () => {
+      const invoice: NormalizedDocument = {
+        productLines: [
+          { lineNumber: 1, description: 'Widget', quantity: 10, unit: 'PCS', unitPrice: 50 },
+        ],
+      }
+      const pl: NormalizedDocument = { productLines: [] }
+      const result = mergeWeightsFromPackingList(invoice, pl)!
+      expect(result).toHaveLength(1)
+      expect(result[0].grossWeightKg).toBeUndefined()
+      expect(result[0].unitPrice).toBe(50)
     })
   })
 })

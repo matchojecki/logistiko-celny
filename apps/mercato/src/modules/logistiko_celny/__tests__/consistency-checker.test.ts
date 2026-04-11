@@ -52,11 +52,11 @@ describe('ConsistencyCheckerService', () => {
   })
 
   describe('all documents present and consistent', () => {
-    it('returns 11 checks all with status ok (10 field checks + 1 product description)', () => {
+    it('returns 17 checks all with status ok', () => {
       const results = checker.runChecks(makeBl(), makeInvoice(), makePackingList())
-      expect(results).toHaveLength(11)
+      expect(results).toHaveLength(17)
       const statuses = results.map((r) => r.status)
-      expect(statuses).toEqual(Array(11).fill('ok'))
+      expect(statuses).toEqual(Array(17).fill('ok'))
       expect(results.every((r) => r.discrepancy === null)).toBe(true)
     })
   })
@@ -120,7 +120,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice(),
         makePackingList({ totalPackages: 6 }),
       )
-      const packages = results.find((r) => r.label === 'Total packages')
+      const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('mismatch')
     })
@@ -166,7 +166,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice(),
         makePackingList({ vessel: 'EVER GIVEN' }),
       )
-      const vessel = results.find((r) => r.label === 'Vessel name')
+      const vessel = results.find((r) => r.label === 'Vessel name (B/L vs Packing List)')
       expect(vessel).toBeDefined()
       expect(vessel!.status).toBe('ok')
     })
@@ -177,7 +177,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice(),
         makePackingList({ vessel: 'CONTAINERSHIPS VIII' }),
       )
-      const vessel = results.find((r) => r.label === 'Vessel name')
+      const vessel = results.find((r) => r.label === 'Vessel name (B/L vs Packing List)')
       expect(vessel).toBeDefined()
       expect(vessel!.status).toBe('mismatch')
       expect(vessel!.discrepancy).toContain('APL BARCELONA')
@@ -228,7 +228,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice({ loadingPort: 'NHAVA SHEVA' }),
         makePackingList(),
       )
-      const port = results.find((r) => r.label === 'Loading port')
+      const port = results.find((r) => r.label === 'Loading port (B/L vs Invoice)')
       expect(port).toBeDefined()
       expect(port!.status).toBe('ok')
     })
@@ -239,7 +239,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice({ loadingPort: 'Moji Port in Japan' }),
         makePackingList(),
       )
-      const port = results.find((r) => r.label === 'Loading port')
+      const port = results.find((r) => r.label === 'Loading port (B/L vs Invoice)')
       expect(port).toBeDefined()
       expect(port!.status).toBe('ok')
     })
@@ -250,7 +250,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice({ loadingPort: 'GDYNIA, POLAND' }),
         makePackingList(),
       )
-      const port = results.find((r) => r.label === 'Loading port')
+      const port = results.find((r) => r.label === 'Loading port (B/L vs Invoice)')
       expect(port).toBeDefined()
       expect(port!.status).toBe('ok')
     })
@@ -261,9 +261,54 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice({ loadingPort: 'Shanghai Port' }),
         makePackingList(),
       )
-      const port = results.find((r) => r.label === 'Loading port')
+      const port = results.find((r) => r.label === 'Loading port (B/L vs Invoice)')
       expect(port).toBeDefined()
       expect(port!.status).toBe('ok')
+    })
+  })
+
+  describe('discharge port checks', () => {
+    it('detects discharge port mismatch between B/L and Invoice (Gdansk vs Ukraine)', () => {
+      const results = checker.runChecks(
+        makeBl({ dischargePort: 'Gdansk, Poland' }),
+        makeInvoice({ dischargePort: 'Ukraine' }),
+        makePackingList({ dischargePort: 'Ukraine' }),
+      )
+      const blVsInv = results.find((r) => r.label === 'Discharge port (B/L vs Invoice)')
+      expect(blVsInv).toBeDefined()
+      expect(blVsInv!.status).toBe('mismatch')
+      expect(blVsInv!.discrepancy).toContain('Gdansk')
+      expect(blVsInv!.discrepancy).toContain('Ukraine')
+
+      const blVsPl = results.find((r) => r.label === 'Discharge port (B/L vs Packing List)')
+      expect(blVsPl).toBeDefined()
+      expect(blVsPl!.status).toBe('mismatch')
+    })
+
+    it('matches identical discharge ports across all documents', () => {
+      const results = checker.runChecks(
+        makeBl({ dischargePort: 'GDYNIA' }),
+        makeInvoice({ dischargePort: 'GDYNIA' }),
+        makePackingList({ dischargePort: 'GDYNIA' }),
+      )
+      const blVsInv = results.find((r) => r.label === 'Discharge port (B/L vs Invoice)')
+      expect(blVsInv).toBeDefined()
+      expect(blVsInv!.status).toBe('ok')
+
+      const blVsPl = results.find((r) => r.label === 'Discharge port (B/L vs Packing List)')
+      expect(blVsPl).toBeDefined()
+      expect(blVsPl!.status).toBe('ok')
+    })
+
+    it('matches discharge port with country suffix (GDYNIA vs GDYNIA, POLAND)', () => {
+      const results = checker.runChecks(
+        makeBl({ dischargePort: 'GDYNIA, POLAND' }),
+        makeInvoice({ dischargePort: 'GDYNIA' }),
+        makePackingList(),
+      )
+      const blVsInv = results.find((r) => r.label === 'Discharge port (B/L vs Invoice)')
+      expect(blVsInv).toBeDefined()
+      expect(blVsInv!.status).toBe('ok')
     })
   })
 
@@ -350,23 +395,23 @@ describe('ConsistencyCheckerService', () => {
   describe('missing document handling', () => {
     it('returns only applicable checks when B/L is missing', () => {
       const results = checker.runChecks(null, makeInvoice(), makePackingList())
-      // Without B/L: net weight, invoice reference, product line count, + 1 product description
-      expect(results).toHaveLength(4)
+      // Without B/L: net weight, packages INV-PL, invoice ref, discharge port INV-PL, product count, product desc
+      expect(results).toHaveLength(6)
       expect(results.map((r) => r.field)).toEqual(
-        expect.arrayContaining(['totalNetWeightKg', 'invoiceReference', 'productLineCount', 'productDescription_1']),
+        expect.arrayContaining(['totalNetWeightKg', 'totalPackages_inv_pl', 'invoiceReference', 'dischargePort_inv_pl', 'productLineCount', 'productDescription_1']),
       )
     })
 
     it('returns only applicable checks when Invoice is missing', () => {
       const results = checker.runChecks(makeBl(), null, makePackingList())
-      // Without Invoice: only BL-vs-PL checks: gross weight, packages, vessel
-      expect(results).toHaveLength(3)
+      // Without Invoice: BL-vs-PL checks: gross weight, packages, vessel, loading port, discharge port
+      expect(results).toHaveLength(5)
     })
 
     it('returns only applicable checks when Packing List is missing', () => {
       const results = checker.runChecks(makeBl(), makeInvoice(), null)
-      // Without PL: BL-vs-INV checks: gross weight, shipper, consignee, loading port
-      expect(results).toHaveLength(4)
+      // Without PL: BL-vs-INV checks: gross weight, vessel, shipper, consignee, loading port, discharge port
+      expect(results).toHaveLength(6)
     })
 
     it('returns empty results when all documents are missing', () => {
@@ -394,7 +439,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice(),
         makePackingList(),
       )
-      const vessel = results.find((r) => r.label === 'Vessel name')
+      const vessel = results.find((r) => r.label === 'Vessel name (B/L vs Packing List)')
       expect(vessel).toBeDefined()
       expect(vessel!.status).toBe('missing')
     })
@@ -430,7 +475,7 @@ describe('ConsistencyCheckerService', () => {
         makeInvoice(),
         makePackingList({ vessel: '' }),
       )
-      const vessel = results.find((r) => r.label === 'Vessel name')
+      const vessel = results.find((r) => r.label === 'Vessel name (B/L vs Packing List)')
       expect(vessel).toBeDefined()
       expect(vessel!.status).toBe('ok')
     })

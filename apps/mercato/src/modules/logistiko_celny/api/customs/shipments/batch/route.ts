@@ -11,6 +11,7 @@ import {
   detectDocumentType,
   autoAssignGroups,
   smartGroupByIdentifiers,
+  mergeWeightsFromPackingList,
   type FileWithIdentifiers,
   type DocumentIdentifiers,
   type FileGroupResult,
@@ -341,7 +342,7 @@ async function parseAndCheck(
 
   if (invoiceData) {
     shipment.invoiceNumber = invoiceData.documentNumber ?? null
-    shipment.productLines = invoiceData.productLines ?? null
+    shipment.productLines = mergeWeightsFromPackingList(invoiceData, extractedByType['packing_list'] ?? null) ?? invoiceData.productLines ?? null
   }
 
   const blDoc = extractedByType['bill_of_lading'] ?? null

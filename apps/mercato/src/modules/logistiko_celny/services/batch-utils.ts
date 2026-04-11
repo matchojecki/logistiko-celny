@@ -1,4 +1,4 @@
-import type { DocumentType } from '../data/entities'
+import type { DocumentType, ProductLine, NormalizedDocument } from '../data/entities'
 
 /**
  * Check if a filename looks like a UUID (with or without extension).
@@ -463,6 +463,70 @@ export function autoAssignGroups(
           byType[type][groupIndex].groupId = groupId
         }
       }
+    }
+  }
+
+  return result
+}
+
+/**
+ * Enrich invoice product lines with weight data from the packing list.
+ *
+ * Invoices often lack per-line weights while packing lists have them.
+ * Packing lists may also split the same product across containers
+ * (e.g. 3 rows of "TYRES 33 00/R51") — in that case, weights are summed.
+ *
+ * Matching strategy:
+ * 1. By lineNumber (exact) — only if PL has the same number of lines
+ * 2. By description (fuzzy) — handles different line numbering
+ *
+ * Only fills in missing weight fields — never overwrites existing data.
+ */
+export function mergeWeightsFromPackingList(
+  invoiceData: NormalizedDocument | null | undefined,
+  plData: NormalizedDocument | null | undefined,
+): ProductLine[] | null {
+  const invLines = invoiceData?.productLines as ProductLine[] | undefined
+  if (!invLines || invLines.length === 0) return invLines ?? null
+
+  const plLines = plData?.productLines as ProductLine[] | undefined
+  if (!plLines || plLines.length === 0) return invLines
+
+  const result: ProductLine[] = invLines.map((line) => ({ ...line }))
+
+  // Try matching by lineNumber first when line counts match exactly
+  if (result.length === plLines.length) {
+    for (const invLine of result) {
+      const plMatch = plLines.find((pl) => pl.lineNumber === invLine.lineNumber)
+      if (plMatch) {
+        if (invLine.grossWeightKg == null && plMatch.grossWeightKg != null) {
+          invLine.grossWeightKg = plMatch.grossWeightKg
+        }
+        if (invLine.netWeightKg == null && plMatch.netWeightKg != null) {
+          invLine.netWeightKg = plMatch.netWeightKg
+        }
+      }
+    }
+    return result
+  }
+
+  // Line counts differ (per-container breakdown) — match by description and sum weights
+  for (const invLine of result) {
+    if (invLine.grossWeightKg != null && invLine.netWeightKg != null) continue
+
+    const invDesc = normalize(invLine.description)
+    if (!invDesc) continue
+
+    const matchingPlLines = plLines.filter((pl) => fuzzyMatch(invDesc, normalize(pl.description)))
+    if (matchingPlLines.length === 0) continue
+
+    if (invLine.grossWeightKg == null) {
+      const totalGross = matchingPlLines.reduce((sum, pl) => sum + (pl.grossWeightKg ?? 0), 0)
+      if (totalGross > 0) invLine.grossWeightKg = totalGross
+    }
+    if (invLine.netWeightKg == null) {
+      const totalNet = matchingPlLines.reduce((sum, pl) => sum + (pl.netWeightKg ?? 0), 0)
+      if (totalNet > 0) invLine.netWeightKg = totalNet
     }
   }
 

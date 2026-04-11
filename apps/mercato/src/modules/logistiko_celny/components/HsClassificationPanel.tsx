@@ -136,7 +136,15 @@ function MeasureTag({ measure }: { measure: NonTariffMeasureDetail | string }) {
   )
 }
 
-function HistorySection({ productDescription }: { productDescription: string }) {
+function HistorySection({
+  productDescription,
+  onApplyHistoryCode,
+  applying,
+}: {
+  productDescription: string
+  onApplyHistoryCode: (hsCode: string) => void
+  applying: string | null
+}) {
   const [history, setHistory] = React.useState<HistoryEntry[] | null>(null)
   const [loaded, setLoaded] = React.useState(false)
 
@@ -158,14 +166,17 @@ function HistorySection({ productDescription }: { productDescription: string }) 
       <div className="text-xs font-medium text-blue-300 mb-1">Past classifications for similar products:</div>
       <div className="flex flex-wrap gap-2">
         {history.map((entry, index) => (
-          <span
+          <button
             key={index}
-            className="inline-flex items-center gap-1 text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded font-mono"
-            title={`${entry.productDescription} — ${entry.selectedDescription ?? ''}`}
+            type="button"
+            onClick={() => onApplyHistoryCode(entry.selectedHsCode)}
+            disabled={applying === entry.selectedHsCode}
+            className="inline-flex items-center gap-1 text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded font-mono hover:bg-blue-500/30 cursor-pointer disabled:opacity-50"
+            title={`Click to apply — ${entry.productDescription} — ${entry.selectedDescription ?? ''}`}
           >
-            {entry.selectedHsCode}
+            {applying === entry.selectedHsCode ? '...' : entry.selectedHsCode}
             {entry.selectedDutyRate && <span className="text-blue-400/70">({entry.selectedDutyRate})</span>}
-          </span>
+          </button>
         ))}
       </div>
     </div>
@@ -185,6 +196,7 @@ export default function HsClassificationPanel({
   const [manualInputs, setManualInputs] = React.useState<Record<number, string>>({})
   const [manualLoading, setManualLoading] = React.useState<number | null>(null)
   const [manualError, setManualError] = React.useState<Record<number, string>>({})
+  const [historyApplying, setHistoryApplying] = React.useState<string | null>(null)
 
   const handleClassify = async () => {
     setClassifying(true)
@@ -297,6 +309,39 @@ export default function HsClassificationPanel({
     })
   }
 
+  const handleApplyHistoryCode = async (lineNumber: number, hsCode: string, classification: HsClassificationData) => {
+    // Check if the code matches an existing AI suggestion
+    const matchingSuggestion = classification.aiSuggestions.find((s) => s.hsCode === hsCode)
+    if (matchingSuggestion) {
+      // Select the existing suggestion
+      const enrichment = classification.isztar4Results[classification.aiSuggestions.indexOf(matchingSuggestion)]
+      await handleSelect(lineNumber, matchingSuggestion, enrichment)
+      return
+    }
+
+    // Otherwise, apply as manual entry with ISZTAR4 enrichment
+    setHistoryApplying(hsCode)
+    try {
+      const response = await fetch(`/api/logistiko_celny/customs/shipments/${shipmentId}/lines/${lineNumber}/select-hs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hsCode,
+          description: null,
+          dutyRate: null,
+          enrich: true,
+        }),
+      })
+      if (response.ok) {
+        onRefresh()
+      }
+    } catch {
+      // ignore
+    } finally {
+      setHistoryApplying(null)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center">
@@ -368,7 +413,11 @@ export default function HsClassificationPanel({
               {isExpanded && (
                 <div className="px-4 pb-4 space-y-2">
                   {/* Classification history */}
-                  <HistorySection productDescription={classification.productDescription} />
+                  <HistorySection
+                    productDescription={classification.productDescription}
+                    onApplyHistoryCode={(hsCode) => handleApplyHistoryCode(classification.lineNumber, hsCode, classification)}
+                    applying={historyApplying}
+                  />
 
                   {!hasSuggestions && (
                     <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2">

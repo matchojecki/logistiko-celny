@@ -191,7 +191,7 @@ describe('ConsistencyCheckerService', () => {
       expect(packages!.status).toBe('ok')
     })
 
-    it('falls back to mismatch when semantics cannot be determined', () => {
+    it('falls back to mismatch when semantics cannot be determined and not divisible', () => {
       // Different values, no container numbers, line quantities don't match either total
       const results = checker.runChecks(
         makeBl({ totalPackages: 7, containerNumbers: undefined }),
@@ -201,6 +201,21 @@ describe('ConsistencyCheckerService', () => {
       const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
       expect(packages).toBeDefined()
       expect(packages!.status).toBe('mismatch')
+    })
+
+    it('warns via divisibility fallback when evidence is unavailable', () => {
+      // No container numbers, line quantities don't match totals,
+      // but 6 is a clean multiple of 3 → divisibility fallback to warning
+      const results = checker.runChecks(
+        makeBl({ totalPackages: 3, containerNumbers: undefined }),
+        makeInvoice(),
+        makePackingList({ totalPackages: 6 }),
+      )
+      const packages = results.find((r) => r.label === 'Total packages (B/L vs Packing List)')
+      expect(packages).toBeDefined()
+      expect(packages!.status).toBe('warning')
+      expect(packages!.discrepancy).toContain('2\u00D7')
+      expect(packages!.discrepancy).toContain('pieces vs containers')
     })
   })
 

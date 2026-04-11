@@ -198,7 +198,41 @@ function checkPackageCount(
     }
   }
 
-  // Both counting the same thing (or unknown) — genuine mismatch
+  // Fallback: if at least one semantic is known, use it with the raw values
+  if (semantics1 === 'containers' || semantics2 === 'containers') {
+    const containerDoc = semantics1 === 'containers' ? sourceDoc1 : sourceDoc2
+    const containerCount = semantics1 === 'containers' ? value1 : value2
+    const otherDoc = semantics1 === 'containers' ? sourceDoc2 : sourceDoc1
+    const otherCount = semantics1 === 'containers' ? value2 : value1
+    if (otherCount > containerCount) {
+      const perContainer = containerCount > 0 ? otherCount / containerCount : 0
+      const perContainerStr = Number.isInteger(perContainer) ? String(perContainer) : perContainer.toFixed(1)
+      return {
+        field, label, sourceDoc1, sourceDoc2, value1, value2,
+        status: 'warning',
+        discrepancy: `${containerDoc} counts ${formatNumber(containerCount)} containers, ${otherDoc} reports ${formatNumber(otherCount)} (${perContainerStr} per container)`,
+      }
+    }
+  }
+
+  // Last resort: if both unknown but one is a clean multiple of the other,
+  // it's likely containers vs pieces — warn rather than hard-fail
+  if (value1 > 0 && value2 > 0) {
+    const larger = Math.max(value1, value2)
+    const smaller = Math.min(value1, value2)
+    if (larger % smaller === 0) {
+      const ratio = larger / smaller
+      const fewerDoc = value1 < value2 ? sourceDoc1 : sourceDoc2
+      const moreDoc = value1 < value2 ? sourceDoc2 : sourceDoc1
+      return {
+        field, label, sourceDoc1, sourceDoc2, value1, value2,
+        status: 'warning',
+        discrepancy: `${moreDoc} (${formatNumber(larger)}) is ${ratio}\u00D7 ${fewerDoc} (${formatNumber(smaller)}) \u2014 likely pieces vs containers`,
+      }
+    }
+  }
+
+  // Non-divisible, no evidence — genuine mismatch
   const diff = value2 - value1
   const sign = diff > 0 ? '+' : ''
   return {

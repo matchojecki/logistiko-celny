@@ -38,11 +38,9 @@ Model: "${productLine.model ?? 'N/A'}"
 Country of origin: "${productLine.countryOfOrigin ?? 'N/A'}"
 HS code declared by exporter (if any): "${productLine.hsCodeFromInvoice ?? 'none'}"
 
-Suggest 1-5 plausible 10-digit CN codes (pad with trailing zeros).
-- If the product clearly matches a single specific code, return 1-2 suggestions only.
-- If classification is ambiguous (multiple headings could apply), return up to 5.
-- Mark confidence honestly: "high" only when you are very sure, "medium" for plausible alternatives, "low" for stretch candidates.
-- Do NOT pad the list with low-confidence filler codes just to reach 5.
+Suggest 3-5 plausible 10-digit CN codes (pad with trailing zeros).
+- Always include at least 2-3 genuine alternatives so the broker has options.
+- Mark confidence honestly: "high" when you are very sure, "medium" for plausible alternatives, "low" for stretch candidates.
 - If exporter declared a code, include it as the first suggestion with high confidence.
 
 [
@@ -62,9 +60,12 @@ Suggest 1-5 plausible 10-digit CN codes (pad with trailing zeros).
       for (const suggestion of suggestions) {
         suggestion.source = 'ai'
       }
-      // Filter out low-confidence noise when there are enough high/medium suggestions
+      // Sort by confidence: high first, then medium, then low
+      const confidenceOrder: Record<string, number> = { high: 0, medium: 1, low: 2 }
+      suggestions.sort((a, b) => (confidenceOrder[a.confidence] ?? 2) - (confidenceOrder[b.confidence] ?? 2))
+      // Only drop low-confidence suggestions when there are already 3+ high/medium options
       const meaningful = suggestions.filter((s) => s.confidence !== 'low')
-      const filtered = meaningful.length >= 2 ? meaningful : suggestions
+      const filtered = meaningful.length >= 3 ? meaningful : suggestions
       console.log(`[logistiko_celny] Got ${suggestions.length} HS suggestions (${filtered.length} after filtering) for: "${productLine.description}"`)
       this.lastError = null
       return filtered

@@ -119,8 +119,26 @@ export default function PdfProofViewer({
   const [highlights, setHighlights] = React.useState<HighlightRect[]>([])
   const [isScanned, setIsScanned] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [zoomLevel, setZoomLevel] = React.useState(1.0)
   const pdfDocRef = React.useRef<PDFDocumentProxy | null>(null)
   const cachedDocIdRef = React.useRef<string | null>(null)
+
+  const clampZoom = (z: number) => Math.min(3.0, Math.max(0.5, Math.round(z * 100) / 100))
+
+  // Trackpad pinch-to-zoom (wheel + ctrlKey)
+  React.useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    function handleWheel(e: WheelEvent) {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      setZoomLevel((prev) => clampZoom(prev - e.deltaY * 0.01))
+    }
+
+    container.addEventListener('wheel', handleWheel, { passive: false })
+    return () => container.removeEventListener('wheel', handleWheel)
+  }, [])
 
   // Fetch PDF data when active document changes
   React.useEffect(() => {
@@ -189,10 +207,11 @@ export default function PdfProofViewer({
         const canvas = canvasRef.current
         if (!canvas || cancelled) return
 
-        // Scale to fit container width
+        // Scale to fit container width, then apply zoom
         const containerWidth = containerRef.current?.clientWidth ?? 500
         const unscaledViewport = page.getViewport({ scale: 1 })
-        const scale = containerWidth / unscaledViewport.width
+        const baseScale = containerWidth / unscaledViewport.width
+        const scale = baseScale * zoomLevel
         const viewport = page.getViewport({ scale })
 
         canvas.width = viewport.width
@@ -230,6 +249,13 @@ export default function PdfProofViewer({
             unscaledViewport.height,
           )
           setHighlights(rects)
+          // Scroll the first highlight into view
+          if (rects.length > 0 && containerRef.current) {
+            const scrollContainer = containerRef.current
+            const firstRect = rects[0]
+            const targetY = firstRect.top - scrollContainer.clientHeight / 3
+            setTimeout(() => scrollContainer.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' }), 50)
+          }
         } else if (!cancelled) {
           setHighlights([])
         }
@@ -243,7 +269,7 @@ export default function PdfProofViewer({
 
     renderPage()
     return () => { cancelled = true }
-  }, [activeDocId, pdfDataCache, currentPage, highlightQuote, highlightPage]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeDocId, pdfDataCache, currentPage, highlightQuote, highlightPage, zoomLevel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (documents.length === 0) {
     return (
@@ -264,6 +290,7 @@ export default function PdfProofViewer({
               onDocChange(doc.id)
               setCurrentPage(1)
               setHighlights([])
+              setZoomLevel(1.0)
             }}
             className={`px-3 py-1.5 text-xs font-medium border-b-2 -mb-px ${
               activeDocId === doc.id
@@ -337,26 +364,55 @@ export default function PdfProofViewer({
         </div>
       </div>
 
-      {/* Page navigation */}
+      {/* Page navigation + zoom controls */}
       {totalPages > 0 && (
-        <div className="flex items-center justify-center gap-3 px-3 py-2 border-t border-border shrink-0">
-          <button
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage <= 1}
-            className="px-2 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
-          >
-            &#9664;
-          </button>
-          <span className="text-xs text-muted-foreground">
-            Page {currentPage} of {totalPages}
-          </span>
-          <button
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage >= totalPages}
-            className="px-2 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
-          >
-            &#9654;
-          </button>
+        <div className="flex items-center justify-between px-3 py-2 border-t border-border shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="px-2 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
+            >
+              &#9664;
+            </button>
+            <span className="text-xs text-muted-foreground">
+              {currentPage}/{totalPages}
+            </span>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="px-2 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
+            >
+              &#9654;
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setZoomLevel((z) => clampZoom(z - 0.25))}
+              disabled={zoomLevel <= 0.5}
+              className="px-1.5 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
+            >
+              &minus;
+            </button>
+            <span className="text-xs text-muted-foreground w-10 text-center">
+              {Math.round(zoomLevel * 100)}%
+            </span>
+            <button
+              onClick={() => setZoomLevel((z) => clampZoom(z + 0.25))}
+              disabled={zoomLevel >= 3.0}
+              className="px-1.5 py-0.5 text-xs border border-border rounded hover:bg-muted disabled:opacity-30 text-foreground"
+            >
+              +
+            </button>
+            {zoomLevel !== 1.0 && (
+              <button
+                onClick={() => setZoomLevel(1.0)}
+                className="px-1.5 py-0.5 text-xs border border-border rounded hover:bg-muted text-muted-foreground"
+              >
+                Fit
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

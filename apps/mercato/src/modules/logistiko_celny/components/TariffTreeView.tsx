@@ -61,12 +61,14 @@ function getAlternativeNote(code: string, aiPath: TariffTreePath | null): string
   return alt?.note ?? null
 }
 
-function shouldAutoExpand(node: TariffTreeNode, aiPath: TariffTreePath | null): boolean {
-  if (!aiPath) return false
-  // Auto-expand nodes that are ancestors of the AI pick or alternative headings
+function shouldAutoExpand(node: TariffTreeNode, aiPath: TariffTreePath | null, selectedHsCode: string | null): boolean {
+  // Auto-expand to reveal the AI pick
+  if (aiPath && subtreeContainsCode(node, aiPath.leafCode)) return true
+  // Auto-expand alternative headings
   if (isAlternativeHeading(node, aiPath)) return true
-  // Check if this subtree contains the AI leaf code — if so, expand to reveal it
-  return subtreeContainsCode(node, aiPath.leafCode)
+  // Auto-expand to reveal the user-selected code (manual or from tree)
+  if (selectedHsCode && subtreeContainsCode(node, selectedHsCode)) return true
+  return false
 }
 
 function TreeNode({
@@ -86,13 +88,14 @@ function TreeNode({
 }) {
   const onPath = isOnAiPath(node, aiPath)
   const isAlt = isAlternativeHeading(node, aiPath)
-  const autoExpand = shouldAutoExpand(node, aiPath)
+  const autoExpand = shouldAutoExpand(node, aiPath, selectedHsCode)
   const [expanded, setExpanded] = React.useState(autoExpand)
   const code = node.code ?? ''
   const hasChildren = !!node.children?.length
   const isLeaf = code.length === 10
   const isSelected = selectedHsCode === code
   const isAiChoice = aiPath?.leafCode === code
+  const isOnSelectedPath = selectedHsCode ? subtreeContainsCode(node, selectedHsCode) : false
 
   // Don't render the root section node's description as a tree node — just render its children
   if (depth === 0 && !code) {
@@ -115,18 +118,22 @@ function TreeNode({
 
   const borderClass = isAiChoice
     ? 'border-l-2 border-green-500'
-    : onPath
-      ? 'border-l-2 border-green-500/40'
-      : isAlt
-        ? 'border-l-2 border-amber-500/40'
-        : depth > 1
-          ? 'border-l border-border/40'
-          : ''
+    : isSelected
+      ? 'border-l-2 border-blue-500'
+      : onPath
+        ? 'border-l-2 border-green-500/40'
+        : isAlt
+          ? 'border-l-2 border-amber-500/40'
+          : isOnSelectedPath && !onPath
+            ? 'border-l-2 border-blue-500/40'
+            : depth > 1
+              ? 'border-l border-border/40'
+              : ''
 
   const bgClass = isAiChoice
     ? 'bg-green-500/10'
     : isSelected
-      ? 'bg-blue-500/10'
+      ? 'bg-blue-500/15'
       : ''
 
   return (
@@ -155,11 +162,13 @@ function TreeNode({
             className={`font-mono text-xs px-1.5 py-0.5 rounded shrink-0 ${
               isAiChoice
                 ? 'bg-green-500/20 text-green-300 font-bold'
-                : onPath
-                  ? 'bg-green-500/10 text-green-300/80'
-                  : isAlt
-                    ? 'bg-amber-500/10 text-amber-300/80'
-                    : 'bg-muted text-muted-foreground'
+                : isSelected
+                  ? 'bg-blue-500/20 text-blue-300 font-bold'
+                  : onPath
+                    ? 'bg-green-500/10 text-green-300/80'
+                    : isAlt
+                      ? 'bg-amber-500/10 text-amber-300/80'
+                      : 'bg-muted text-muted-foreground'
             }`}
           >
             {code}
@@ -193,7 +202,7 @@ function TreeNode({
           </span>
         )}
         {isSelected && (
-          <span className="text-xs text-green-400 font-medium shrink-0">&#10003;</span>
+          <span className="text-xs bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-medium shrink-0">&#10003; Selected</span>
         )}
         {isLeaf && !isSelected && !isAiChoice && (
           <button

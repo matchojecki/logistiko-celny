@@ -475,15 +475,21 @@ export default function HsClassificationPanel({
                     />
                   )}
 
-                  {/* Flat suggestion cards (fallback / old data) */}
-                  {!classification.tariffTree && (
+                  {/* Suggestion cards — always shown when suggestions exist */}
+                  {!hasSuggestions && !classification.tariffTree && (
+                    <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+                      <p className="text-xs text-amber-300">
+                        AI classification returned no suggestions for this product line.
+                        This may be due to a temporary API issue. Click &quot;Classify Products&quot; to retry.
+                      </p>
+                    </div>
+                  )}
+
+                  {hasSuggestions && (
                     <>
-                      {!hasSuggestions && (
-                        <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2">
-                          <p className="text-xs text-amber-300">
-                            AI classification returned no suggestions for this product line.
-                            This may be due to a temporary API issue. Click &quot;Classify Products&quot; to retry.
-                          </p>
+                      {classification.tariffTree && (
+                        <div className="text-xs font-medium text-muted-foreground mt-3 mb-1 border-t border-border pt-3">
+                          AI Suggestions — with ISZTAR4 enrichment
                         </div>
                       )}
 

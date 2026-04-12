@@ -111,10 +111,10 @@ function tryExactMatch(
   if (positions.length === 0) return []
 
   const wordBounded = positions.filter((p) => isWordBounded(concatenated, p, p + search.length))
-  // Prefer word-bounded matches; take the last one (data appears after headers)
+  // Prefer word-bounded matches; take the first one
   const bestMatch = wordBounded.length > 0
-    ? wordBounded[wordBounded.length - 1]
-    : positions[positions.length - 1]
+    ? wordBounded[0]
+    : positions[0]
   return matchToRects(textItems, bestMatch, search.length, scale, pageHeightPts)
 }
 

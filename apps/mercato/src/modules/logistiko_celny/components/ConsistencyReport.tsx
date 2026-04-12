@@ -170,6 +170,15 @@ function ExpandedProofPanel({
 
 export default function ConsistencyReport({ checks, documents, shipmentId }: ConsistencyReportProps) {
   const [expandedCheckId, setExpandedCheckId] = React.useState<string | null>(null)
+  const savedScrollRef = React.useRef<number | null>(null)
+
+  // Restore scroll position synchronously after DOM mutation (before paint)
+  React.useLayoutEffect(() => {
+    if (savedScrollRef.current !== null) {
+      window.scrollTo({ top: savedScrollRef.current })
+      savedScrollRef.current = null
+    }
+  }, [expandedCheckId])
 
   // Sort: mismatches first, then warnings, then missing, then ok
   const statusOrder: Record<string, number> = { mismatch: 0, warning: 1, missing: 2, ok: 3 }
@@ -226,10 +235,8 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
                   <tr
                     onClick={() => {
                       if (!canExpand) return
-                      // Save scroll position — DOM insertion of the 400px panel can cause browser scroll shift
-                      const scrollY = window.scrollY
+                      savedScrollRef.current = window.scrollY
                       setExpandedCheckId(isExpanded ? null : check.id)
-                      requestAnimationFrame(() => window.scrollTo({ top: scrollY }))
                     }}
                     className={`border-b border-border transition-colors ${
                       check.status === 'mismatch' ? 'bg-red-500/10' :

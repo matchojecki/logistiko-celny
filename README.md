@@ -1,6 +1,6 @@
 # Logistiko Celny — Customs Document Processor
 
-**Open Logistiko Hackathon 2026 | Open Mercato Module**
+**Open Mercato Hackathon 2026: Agentic Software Engineering | Track: Open Logistiko**
 
 Automates the intake phase of customs clearance: upload shipping PDFs, extract structured data via Gemini AI, cross-check consistency across documents, and classify goods with HS codes from the official ISZTAR4 tariff tree.
 

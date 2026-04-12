@@ -1,6 +1,6 @@
 # Logistiko Celny — Customs Document Processor
 
-**Open Logistiko Hackathon 2026 | Open Mercato Module**
+**Open Mercato Hackathon 2026: Agentic Software Engineering | Track: Open Logistiko**
 
 ---
 

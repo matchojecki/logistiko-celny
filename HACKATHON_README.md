@@ -1,45 +1,45 @@
-# Hackathon Experience — Open Mercato Developer Feedback
+# Doświadczenia z hackathonu - Open Mercato Developer Feedback
 
-## Team: Logistiko Celny
+## Zespół: Logistiko Celny
 
 ---
 
-## Module System
+## System modułów
 
-The module auto-discovery system is the strongest part of the platform. Dropping files into the right directory structure (`api/`, `backend/`, `data/`, `components/`) and having them automatically registered, routed, and wired into the app is a huge time-saver. We went from zero to a working API route in minutes — no boilerplate router config, no manual middleware setup.
+System auto-discovery modułów to najsilniejsza strona platformy. Wystarczy umieścić pliki w odpowiedniej strukturze katalogów (`api/`, `backend/`, `data/`, `components/`), a platforma automatycznie je rejestruje, routuje i podłącza do aplikacji. Od zera do działającego endpointu API w kilka minut - bez ręcznej konfiguracji routera, bez middleware.
 
-The convention-over-configuration approach meant we spent time building features, not plumbing. `acl.ts`, `di.ts`, `setup.ts` — each file has a clear responsibility and the platform picks them up automatically.
+Podejście convention-over-configuration sprawia, że czas idzie na budowanie funkcjonalności, a nie na konfigurację. `acl.ts`, `di.ts`, `setup.ts` - każdy plik ma jasną odpowiedzialność i platforma automatycznie go wykrywa.
 
-## What Worked Well
+## Co działało dobrze
 
-**MikroORM integration**: Defining entities with decorators and running `yarn db:generate` to get migrations was smooth. The JSONB column support was essential for our use case — storing AI-extracted data and tariff trees without schema rigidity.
+**Integracja MikroORM**: Definiowanie encji dekoratorami i generowanie migracji przez `yarn db:generate` działa sprawnie. Kolumny JSONB były kluczowe dla naszego przypadku - przechowywanie danych wyekstrahowanych przez AI i drzew taryf bez sztywnego schematu.
 
-**API route conventions**: The `route.ts` pattern with named HTTP method exports (`GET`, `POST`, `PATCH`, `DELETE`) plus `metadata` for auth and `openApi` for docs is clean. Having routes auto-prefixed with the module name eliminates path conflicts.
+**Konwencje API routes**: Pattern `route.ts` z eksportami metod HTTP (`GET`, `POST`, `PATCH`, `DELETE`) plus `metadata` do autentykacji i `openApi` do dokumentacji jest czysty i czytelny. Automatyczny prefix ścieżek nazwą modułu eliminuje konflikty.
 
-**Multi-tenancy built-in**: Every entity gets `tenantId` and `organizationId` scoping out of the box. For a hackathon project this would normally be ignored, but having it from the start means our module is production-ready without retrofitting.
+**Wbudowana wielodostępność**: Każda encja automatycznie dostaje `tenantId` i `organizationId`. W projekcie hackathonowym normalnie by się to zignorowało, ale mając to od startu nasz moduł jest production-ready bez późniejszego retrofittingu.
 
-**UI primitives**: `Page`, `PageHeader`, `PageBody` from `@open-mercato/ui` gave us a consistent look immediately. The `apiCall` utility with typed responses saved us from writing fetch wrappers.
+**UI primitives**: `Page`, `PageHeader`, `PageBody` z `@open-mercato/ui` dały nam spójny wygląd od razu. Utility `apiCall` z typowanymi odpowiedziami oszczędził pisania wrapperów na fetch.
 
-**Dark mode**: The app ships with a dark theme and all the CSS utility classes (`text-foreground`, `bg-muted`, `border-border`) are theme-aware. Our custom components just use the same classes and everything is consistent.
+**Dark mode**: Aplikacja ma ciemny motyw i wszystkie klasy CSS (`text-foreground`, `bg-muted`, `border-border`) są theme-aware. Nasze komponenty po prostu używają tych samych klas i wszystko jest spójne.
 
-## Friction Points
+## Punkty tarcia
 
-**Build tooling complexity**: The monorepo uses Turbo for orchestration, and `yarn dev` runs `build:packages && watch:packages & sleep 3 && dev:app`. The initial `build:packages` step takes a while and appears to hang. `yarn build` can hang indefinitely — we learned to use `npx next build` directly from the app directory instead.
+**Złożoność narzędzi budowania**: Monorepo używa Turbo do orkiestracji, a `yarn dev` uruchamia `build:packages && watch:packages & sleep 3 && dev:app`. Początkowy krok `build:packages` trwa długo i wygląda jakby się zawiesił. `yarn build` potrafi wisieć w nieskończoność - nauczyliśmy się używać `npx next build` bezpośrednio z katalogu aplikacji.
 
-**Entity conventions differ from docs**: Entities in this codebase do NOT extend `BaseEntity` — they use raw MikroORM decorators with manual `id`, `createdAt`, `tenantId`, `organizationId` columns. We initially followed what we expected from standard MikroORM patterns and had to adjust.
+**Konwencje encji różnią się od oczekiwanych**: Encje w tym codebase NIE rozszerzają `BaseEntity` - używają surowych dekoratorów MikroORM z ręcznymi kolumnami `id`, `createdAt`, `tenantId`, `organizationId`. Początkowo podążaliśmy za standardowymi wzorcami MikroORM i musieliśmy się dostosować.
 
-**Migration generation side effects**: `yarn db:generate` generates migrations for ALL modules in the monorepo, not just the one you changed. After each run we had to clean up spurious snapshot and migration files from other modules and restore them with `git checkout`.
+**Efekty uboczne generowania migracji**: `yarn db:generate` generuje migracje dla WSZYSTKICH modułów w monorepo, nie tylko tego zmienionego. Po każdym uruchomieniu trzeba było usuwać zbędne pliki snapshotów i migracji z innych modułów i przywracać je przez `git checkout`.
 
-**Superadmin null organization**: The superadmin user has `auth.orgId = null`, which means any API route filtering by `organizationId` returns zero results for the superadmin. This is by design for cross-tenant access, but it's an easy trap — we had to make `organizationId` filters conditional in all our routes.
+**Superadmin z null organization**: Użytkownik superadmin ma `auth.orgId = null`, co oznacza, że każda trasa API filtrująca po `organizationId` zwraca zero wyników dla superadmina. To jest by design dla dostępu cross-tenant, ale to łatwa pułapka - musieliśmy uczynić filtry `organizationId` warunkowymi we wszystkich naszych trasach.
 
-**`em.create()` requires `createdAt`**: MikroORM's `em.create()` in this codebase requires explicitly passing `createdAt: new Date()`. Without it, the field is undefined and the insert fails. This is not the default MikroORM behavior and caught us off guard.
+**`em.create()` wymaga `createdAt`**: `em.create()` w tym codebase wymaga jawnego przekazania `createdAt: new Date()`. Bez tego pole jest undefined i insert się nie udaje. To nie jest domyślne zachowanie MikroORM i nas zaskoczyło.
 
-## What We'd Suggest
+## Co byśmy zasugerowali
 
-1. **Document the entity pattern** — a "creating your first entity" guide showing the exact decorators and required columns would save new module developers significant time.
-2. **Module-scoped migration generation** — a flag like `yarn db:generate --module=logistiko_celny` would avoid the cleanup dance.
-3. **Faster dev startup** — the `build:packages` step could be skipped if `dist/` folders already exist and source hasn't changed.
+1. **Dokumentacja wzorca encji** - przewodnik "tworzenie pierwszej encji" pokazujący dokładne dekoratory i wymagane kolumny zaoszczędziłby nowym developerom modułów sporo czasu.
+2. **Generowanie migracji per moduł** - flaga typu `yarn db:generate --module=logistiko_celny` pozwoliłaby uniknąć ręcznego czyszczenia.
+3. **Szybszy start dev** - krok `build:packages` mógłby być pomijany jeśli foldery `dist/` już istnieją i źródła się nie zmieniły.
 
-## Overall
+## Podsumowanie
 
-Open Mercato is a solid foundation for building business modules quickly. The auto-discovery system and built-in multi-tenancy are genuine multipliers. The friction is mostly in tooling and undocumented conventions — things that would smooth out with better onboarding docs. For a hackathon, the platform let us focus almost entirely on our domain logic (customs document processing) rather than infrastructure, which is exactly what a good framework should do.
+Open Mercato to solidna baza do szybkiego budowania modułów biznesowych. System auto-discovery i wbudowana wielodostępność to prawdziwe mnożniki produktywności. Tarcie dotyczy głównie toolingu i nieudokumentowanych konwencji - rzeczy, które wygładziłyby się przy lepszej dokumentacji onboardingowej. Na hackathonie platforma pozwoliła nam skupić się niemal wyłącznie na logice domenowej (przetwarzanie dokumentów celnych) zamiast na infrastrukturze, a to dokładnie to, co dobry framework powinien robić.

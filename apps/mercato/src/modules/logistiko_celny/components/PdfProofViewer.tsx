@@ -55,6 +55,49 @@ function itemToRect(item: TextItem, scale: number, pageHeightPts: number): Highl
   }
 }
 
+/** Find all positions of `search` within `text` */
+function findAllOccurrences(text: string, search: string): number[] {
+  const positions: number[] = []
+  let pos = 0
+  while (pos <= text.length - search.length) {
+    const found = text.indexOf(search, pos)
+    if (found === -1) break
+    positions.push(found)
+    pos = found + 1
+  }
+  return positions
+}
+
+/** Check if match at [start, end) sits on word boundaries in text */
+function isWordBounded(text: string, start: number, end: number): boolean {
+  const before = start === 0 || /\W/.test(text[start - 1])
+  const after = end >= text.length || /\W/.test(text[end])
+  return before && after
+}
+
+/** Map a match position in concatenated text back to the overlapping TextItem rects */
+function matchToRects(
+  textItems: TextItem[],
+  matchStart: number,
+  matchLen: number,
+  scale: number,
+  pageHeightPts: number,
+): HighlightRect[] {
+  const rects: HighlightRect[] = []
+  let charPos = 0
+  for (const item of textItems) {
+    const normalizedItem = normalizeText(item.str)
+    const itemLen = normalizedItem.length + 1 // +1 for space separator
+    const itemEnd = charPos + itemLen
+
+    if (itemEnd > matchStart && charPos < matchStart + matchLen) {
+      rects.push(itemToRect(item, scale, pageHeightPts))
+    }
+    charPos = itemEnd
+  }
+  return rects
+}
+
 function findTextHighlights(
   textItems: TextItem[],
   quote: string,
@@ -64,38 +107,36 @@ function findTextHighlights(
   if (!quote || textItems.length === 0) return []
 
   const normalizedQuote = normalizeText(quote)
-  const rects: HighlightRect[] = []
 
-  // Strategy 1: exact substring match across concatenated text items
-  const itemTexts = textItems.map((item) => item.str)
-  const concatenated = normalizeText(itemTexts.join(' '))
-  const matchStart = concatenated.indexOf(normalizedQuote)
+  // Too short to match reliably — skip highlighting
+  if (normalizedQuote.length < 3) return []
 
-  if (matchStart !== -1) {
-    // Found exact match — figure out which text items are involved
-    let charPos = 0
-    for (const item of textItems) {
-      const normalizedItem = normalizeText(item.str)
-      const itemLen = normalizedItem.length + 1 // +1 for space separator
-      const itemStart = charPos
-      const itemEnd = charPos + itemLen
+  const concatenated = normalizeText(textItems.map((item) => item.str).join(' '))
 
-      if (itemEnd > matchStart && itemStart < matchStart + normalizedQuote.length) {
-        rects.push(itemToRect(item, scale, pageHeightPts))
-      }
-      charPos = itemEnd
-    }
-    return rects
+  // Strategy 1: find all exact substring matches, prefer word-bounded, take last
+  const positions = findAllOccurrences(concatenated, normalizedQuote)
+  if (positions.length > 0) {
+    const wordBounded = positions.filter((p) => isWordBounded(concatenated, p, p + normalizedQuote.length))
+    // Prefer word-bounded matches; take the last one (data appears after headers)
+    const bestMatch = wordBounded.length > 0
+      ? wordBounded[wordBounded.length - 1]
+      : positions[positions.length - 1]
+    return matchToRects(textItems, bestMatch, normalizedQuote.length, scale, pageHeightPts)
   }
 
-  // Strategy 2: word-level fuzzy matching
+  // Strategy 2: word-level fuzzy matching — require all significant words to match
   const quoteWords = normalizedQuote.split(' ').filter((w) => w.length > 2)
-  if (quoteWords.length === 0) return []
+  if (quoteWords.length < 2) return []
 
+  const rects: HighlightRect[] = []
   for (const item of textItems) {
     const normalizedItem = normalizeText(item.str)
-    const matchCount = quoteWords.filter((word) => normalizedItem.includes(word)).length
-    if (matchCount >= Math.min(2, quoteWords.length)) {
+    // Check each word with word-boundary awareness (not substring of longer word)
+    const matchCount = quoteWords.filter((word) => {
+      const wordRegex = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)
+      return wordRegex.test(normalizedItem)
+    }).length
+    if (matchCount >= Math.ceil(quoteWords.length * 0.6)) {
       rects.push(itemToRect(item, scale, pageHeightPts))
     }
   }

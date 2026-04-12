@@ -26,9 +26,9 @@ Podejście convention-over-configuration sprawia, że czas idzie na budowanie fu
 
 **Złożoność narzędzi budowania**: Monorepo używa Turbo do orkiestracji, a `yarn dev` uruchamia `build:packages && watch:packages & sleep 3 && dev:app`. Początkowy krok `build:packages` trwa długo i wygląda jakby się zawiesił. `yarn build` potrafi wisieć w nieskończoność - nauczyłem się używać `npx next build` bezpośrednio z katalogu aplikacji.
 
-**Konwencje encji różnią się od oczekiwanych**: Encje w tym codebase NIE rozszerzają `BaseEntity` - używają surowych dekoratorów MikroORM z ręcznymi kolumnami `id`, `createdAt`, `tenantId`, `organizationId`. Początkowo podążałem za standardowymi wzorcami MikroORM i musiałem się dostosować.
+**Konwencje encji różnią się od oczekiwanych**: Encje w tym codebase NIE rozszerzają `BaseEntity` - używają surowych dekoratorów MikroORM z ręcznymi kolumnami `id`, `createdAt`, `tenantId`, `organizationId`. Wzorzec istnieje w pliku skill `data-model-design/SKILL.md`, ale nie w głównych AGENTS.md ani docs, które developer znalazłby jako pierwsze. Początkowo podążałem za standardowymi wzorcami MikroORM i musiałem się dostosować.
 
-**Efekty uboczne generowania migracji**: `yarn db:generate` generuje migracje dla WSZYSTKICH modułów w monorepo, nie tylko tego zmienionego. Po każdym uruchomieniu trzeba było usuwać zbędne pliki snapshotów i migracji z innych modułów i przywracać je przez `git checkout`.
+**Efekty uboczne generowania migracji**: `yarn db:generate` generuje migracje dla wszystkich modułów (co jest udokumentowane), ale w praktyce oznacza to, że po każdym uruchomieniu trzeba usuwać zbędne pliki snapshotów i migracji z innych modułów i przywracać je przez `git checkout`. Workflow czyszczenia nie jest opisany.
 
 **Superadmin z null organization**: Użytkownik superadmin ma `auth.orgId = null`, co oznacza, że każda trasa API filtrująca po `organizationId` zwraca zero wyników dla superadmina. To jest by design dla dostępu cross-tenant, ale to łatwa pułapka - musiałem uczynić filtry `organizationId` warunkowymi we wszystkich moich trasach.
 
@@ -36,8 +36,8 @@ Podejście convention-over-configuration sprawia, że czas idzie na budowanie fu
 
 ## Co bym zasugerował
 
-1. **Dokumentacja wzorca encji** - przewodnik "tworzenie pierwszej encji" pokazujący dokładne dekoratory i wymagane kolumny zaoszczędziłby nowym developerom modułów sporo czasu.
-2. **Generowanie migracji per moduł** - flaga typu `yarn db:generate --module=logistiko_celny` pozwoliłaby uniknąć ręcznego czyszczenia.
+1. **Dokumentacja wzorca encji w głównych docs** - wzorzec istnieje w skill `data-model-design/SKILL.md`, ale przewodnik "tworzenie pierwszej encji" w głównym AGENTS.md lub docs zaoszczędziłby nowym developerom modułów sporo czasu.
+2. **Dokumentacja workflow migracji** - `yarn db:generate` jest udokumentowane, ale brakuje opisu co robić ze zbędnymi migracjami z innych modułów.
 3. **Szybszy start dev** - krok `build:packages` mógłby być pomijany jeśli foldery `dist/` już istnieją i źródła się nie zmieniły.
 
 ## Podsumowanie

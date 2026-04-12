@@ -26,7 +26,7 @@ interface ConsistencyCheckData {
   sourceDoc2: string
   value1: unknown
   value2: unknown
-  status: 'ok' | 'mismatch' | 'missing'
+  status: 'ok' | 'mismatch' | 'missing' | 'warning'
   discrepancy: string | null
 }
 
@@ -310,7 +310,7 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
         )}
 
         {activeTab === 'consistency' && (
-          <ConsistencyReport checks={consistencyChecks} />
+          <ConsistencyReport checks={consistencyChecks} documents={documents} shipmentId={shipmentId} />
         )}
 
         {activeTab === 'hs' && (

@@ -91,7 +91,17 @@ A split-view verification system for customs compliance auditing:
 - **On-demand loading**: PDF base64 data is only fetched when the user opens the Parsed Data tab, and cached per document in component state
 - **Backward compatible**: Old parsed data without source quotes renders the table normally without verify buttons
 
-### 7. Export
+### 7. Consistency Proof Mode
+Inline PDF verification directly within the consistency check table:
+- Click **any row** in the consistency checks table (ok, mismatch, missing, or warning) to expand an inline proof panel
+- The panel shows **two side-by-side PDF viewers** — one for each compared source document
+- Each viewer navigates to the relevant page and highlights the source text for that field
+- Cross-field comparisons handled: e.g., `invoiceReference` compares `documentNumber` from Invoice vs `invoiceReference` from Packing List
+- When one side has a missing value, a placeholder ("Field not present in [doc type]") replaces the PDF viewer
+- Only one row expanded at a time — clicking another row closes the previous one
+- All statuses are expandable, including "ok" rows, for audit purposes
+
+### 8. Export
 Export shipment data as structured JSON or **WinSAD CSV** (the format Polish customs brokers actually use).
 
 ---
@@ -102,7 +112,7 @@ Export shipment data as structured JSON or **WinSAD CSV** (the format Polish cus
 | Metric | Count |
 |--------|-------|
 | Source files | 41 |
-| Lines of code (excl. tests) | 7,450+ |
+| Lines of code (excl. tests) | 7,700+ |
 | Test lines | 2,220+ |
 | Unit tests | 206 (all passing) |
 | API routes | 11 |
@@ -311,6 +321,18 @@ The UI shows the full tariff tree as a recursive, collapsible component with:
 2. **PDF viewer component**: `PdfProofViewer` uses `pdfjs-dist` to render PDFs client-side. Dynamic import avoids SSR issues. The CDN-hosted worker handles PDF rendering. Canvas-based rendering with text layer extraction via `getTextContent()` for highlight positioning.
 3. **Text highlight matching**: Source quotes are matched against text items using normalized whitespace comparison with word-matching fallback. Highlight rectangles are positioned as absolute divs over the canvas using PDF coordinate transforms. Scanned documents (< 5 text items) show a fallback banner with the quote text.
 
+### 17. Consistency Proof Mode — Inline Cross-Document Verification
+
+**Problem**: The consistency check table shows whether fields match across documents, but when there's a mismatch, the broker must manually open two different PDFs and find the relevant data in each one. With 19 checks per shipment and 3 documents, this is extremely tedious.
+
+**Solution**: Extended the consistency check table with inline expansion panels. Clicking any row reveals two side-by-side `PdfProofViewer` instances — one for each compared source document. Each viewer navigates to the correct page and highlights the source text for that specific field.
+
+**Key technical details**:
+- **Source quote lookup**: Consistency check field names have pair suffixes (`_bl_inv`, `_bl_pl`, `_inv_pl`) that are stripped to get the base entity field key for `_sourceQuotes` lookup
+- **Cross-field handling**: Some checks compare different fields across documents (e.g., `invoiceReference` compares `documentNumber` from Invoice vs `invoiceReference` from Packing List). A `CROSS_FIELD_QUOTES` mapping resolves the correct source quote key per document type
+- **Missing values**: When one side has `null`, a placeholder replaces the PDF viewer
+- **Single expansion**: Only one row expanded at a time to avoid overwhelming the UI with multiple PDF viewers
+
 ---
 
 ## Key Technical Decisions
@@ -343,6 +365,7 @@ Port names, company names, and vessel names come from different documents author
 - **Error handling**: Gemini failures return `parseError` stored on the document, not silent swallowing
 - **Dark mode**: All UI uses theme-aware CSS classes
 - **PDF proof mode**: Every extracted field linked to source text in the original PDF with visual verification
+- **Consistency proof mode**: Inline side-by-side PDF viewers in the consistency check table for cross-document verification
 - **206 unit tests**: Covering parsing (incl. source quotes), consistency checks (19 cross-checks), batch grouping edge cases, weight merging, tariff tree traversal
 - **Clean build**: TypeScript strict mode, no warnings
 

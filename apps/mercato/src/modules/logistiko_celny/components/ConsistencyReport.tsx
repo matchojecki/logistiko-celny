@@ -175,7 +175,7 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
   // Restore scroll position synchronously after DOM mutation (before paint)
   React.useLayoutEffect(() => {
     if (savedScrollRef.current !== null) {
-      window.scrollTo({ top: savedScrollRef.current })
+      window.scrollTo({ top: savedScrollRef.current, behavior: 'instant' })
       savedScrollRef.current = null
     }
   }, [expandedCheckId])

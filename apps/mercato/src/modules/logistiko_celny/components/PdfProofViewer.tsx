@@ -369,7 +369,7 @@ export default function PdfProofViewer({
               requestAnimationFrame(() => scrollContainer.scrollTo({
                 left: Math.max(0, targetX),
                 top: Math.max(0, targetY),
-                behavior: 'smooth',
+                behavior: 'instant',
               }))
             }
           }

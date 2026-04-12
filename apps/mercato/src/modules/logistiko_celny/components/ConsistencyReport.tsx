@@ -97,7 +97,7 @@ function formatCheckValue(value: unknown): string {
   return String(value)
 }
 
-/** Extracted so we can scroll it into view on mount */
+/** Extracted as a component to isolate each expansion's PDF viewer state */
 function ExpandedProofPanel({
   shipmentId,
   check,
@@ -113,18 +113,8 @@ function ExpandedProofPanel({
   source1: { docId: string; quote: SourceQuote } | null
   source2: { docId: string; quote: SourceQuote } | null
 }) {
-  const panelRef = React.useRef<HTMLDivElement>(null)
-
-  // Scroll expansion panel into view on mount
-  React.useEffect(() => {
-    const el = panelRef.current
-    if (!el) return
-    const timer = setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
-    return () => clearTimeout(timer)
-  }, [])
-
   return (
-    <div ref={panelRef} className="grid grid-cols-2 gap-3 p-3 bg-muted/10">
+    <div className="grid grid-cols-2 gap-3 p-3 bg-muted/10">
       {/* Source 1 viewer */}
       <div className="min-w-0 overflow-hidden">
         <div className="text-xs font-medium text-muted-foreground mb-1.5">

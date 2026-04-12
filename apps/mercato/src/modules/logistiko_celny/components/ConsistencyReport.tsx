@@ -97,6 +97,85 @@ function formatCheckValue(value: unknown): string {
   return String(value)
 }
 
+/** Extracted so we can scroll it into view on mount */
+function ExpandedProofPanel({
+  shipmentId,
+  check,
+  doc1,
+  doc2,
+  source1,
+  source2,
+}: {
+  shipmentId: string
+  check: ConsistencyCheckData
+  doc1: ParsedDocumentData | null
+  doc2: ParsedDocumentData | null
+  source1: { docId: string; quote: SourceQuote } | null
+  source2: { docId: string; quote: SourceQuote } | null
+}) {
+  const panelRef = React.useRef<HTMLDivElement>(null)
+
+  // Scroll expansion panel into view on mount
+  React.useEffect(() => {
+    const el = panelRef.current
+    if (!el) return
+    const timer = setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
+    return () => clearTimeout(timer)
+  }, [])
+
+  return (
+    <div ref={panelRef} className="grid grid-cols-2 gap-3 p-3 bg-muted/10">
+      {/* Source 1 viewer */}
+      <div className="min-w-0 overflow-hidden">
+        <div className="text-xs font-medium text-muted-foreground mb-1.5">
+          {check.sourceDoc1}: <span className="text-foreground">{formatCheckValue(check.value1)}</span>
+        </div>
+        {doc1 ? (
+          <div style={{ height: '400px' }}>
+            <PdfProofViewer
+              shipmentId={shipmentId}
+              documents={[{ id: doc1.id, documentType: doc1.documentType, fileName: doc1.fileName }]}
+              activeDocId={doc1.id}
+              onDocChange={() => {}}
+              highlightQuote={source1?.quote.quote ?? null}
+              highlightPage={source1?.quote.page ?? null}
+            />
+          </div>
+        ) : (
+          <div className="flex items-center justify-center h-[400px] rounded-lg border border-border bg-card">
+            <p className="text-xs text-muted-foreground">Document not available</p>
+          </div>
+        )}
+      </div>
+
+      {/* Source 2 viewer */}
+      <div className="min-w-0 overflow-hidden">
+        <div className="text-xs font-medium text-muted-foreground mb-1.5">
+          {check.sourceDoc2}: <span className="text-foreground">{formatCheckValue(check.value2)}</span>
+        </div>
+        {doc2 && check.value2 != null ? (
+          <div style={{ height: '400px' }}>
+            <PdfProofViewer
+              shipmentId={shipmentId}
+              documents={[{ id: doc2.id, documentType: doc2.documentType, fileName: doc2.fileName }]}
+              activeDocId={doc2.id}
+              onDocChange={() => {}}
+              highlightQuote={source2?.quote.quote ?? null}
+              highlightPage={source2?.quote.page ?? null}
+            />
+          </div>
+        ) : (
+          <div className="flex items-center justify-center h-[400px] rounded-lg border border-border bg-card">
+            <p className="text-xs text-muted-foreground">
+              Field not present in {check.sourceDoc2}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function ConsistencyReport({ checks, documents, shipmentId }: ConsistencyReportProps) {
   const [expandedCheckId, setExpandedCheckId] = React.useState<string | null>(null)
 
@@ -124,8 +203,8 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
       </div>
 
       {/* Check table */}
-      <div className="rounded-lg border border-border overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="rounded-lg border border-border overflow-hidden">
+        <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr className="border-b border-border bg-muted/30">
               <th className="text-left px-3 py-2 font-medium text-foreground w-8"></th>
@@ -187,55 +266,14 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
                   {isExpanded && canExpand && (
                     <tr className="border-b border-border">
                       <td colSpan={7} className="p-0">
-                        <div className="flex gap-3 p-3 bg-muted/10">
-                          {/* Source 1 viewer */}
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs font-medium text-muted-foreground mb-1.5">
-                              {check.sourceDoc1}: <span className="text-foreground">{formatCheckValue(check.value1)}</span>
-                            </div>
-                            {doc1 ? (
-                              <div style={{ height: '400px' }}>
-                                <PdfProofViewer
-                                  shipmentId={shipmentId}
-                                  documents={[{ id: doc1.id, documentType: doc1.documentType, fileName: doc1.fileName }]}
-                                  activeDocId={doc1.id}
-                                  onDocChange={() => {}}
-                                  highlightQuote={source1?.quote.quote ?? null}
-                                  highlightPage={source1?.quote.page ?? null}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-center h-[400px] rounded-lg border border-border bg-card">
-                                <p className="text-xs text-muted-foreground">Document not available</p>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Source 2 viewer */}
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs font-medium text-muted-foreground mb-1.5">
-                              {check.sourceDoc2}: <span className="text-foreground">{formatCheckValue(check.value2)}</span>
-                            </div>
-                            {doc2 && check.value2 != null ? (
-                              <div style={{ height: '400px' }}>
-                                <PdfProofViewer
-                                  shipmentId={shipmentId}
-                                  documents={[{ id: doc2.id, documentType: doc2.documentType, fileName: doc2.fileName }]}
-                                  activeDocId={doc2.id}
-                                  onDocChange={() => {}}
-                                  highlightQuote={source2?.quote.quote ?? null}
-                                  highlightPage={source2?.quote.page ?? null}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-center h-[400px] rounded-lg border border-border bg-card">
-                                <p className="text-xs text-muted-foreground">
-                                  Field not present in {check.sourceDoc2}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        <ExpandedProofPanel
+                          shipmentId={shipmentId}
+                          check={check}
+                          doc1={doc1 ?? null}
+                          doc2={doc2 ?? null}
+                          source1={source1}
+                          source2={source2}
+                        />
                       </td>
                     </tr>
                   )}

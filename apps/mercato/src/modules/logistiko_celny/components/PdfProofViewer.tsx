@@ -16,6 +16,7 @@ interface PdfProofViewerProps {
   highlightQuote: string | null
   highlightPage: number | null
   highlightValue?: string | null
+  scrollBehavior?: ScrollBehavior
 }
 
 interface TextItem {
@@ -203,6 +204,7 @@ export default function PdfProofViewer({
   highlightQuote,
   highlightPage,
   highlightValue,
+  scrollBehavior = 'smooth',
 }: PdfProofViewerProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -369,7 +371,7 @@ export default function PdfProofViewer({
               requestAnimationFrame(() => scrollContainer.scrollTo({
                 left: Math.max(0, targetX),
                 top: Math.max(0, targetY),
-                behavior: 'instant',
+                behavior: scrollBehavior,
               }))
             }
           }

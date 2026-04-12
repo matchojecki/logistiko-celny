@@ -130,6 +130,7 @@ function ExpandedProofPanel({
               highlightQuote={source1?.quote.quote ?? null}
               highlightPage={source1?.quote.page ?? null}
               highlightValue={check.value1 != null ? String(check.value1) : null}
+              scrollBehavior="instant"
             />
           </div>
         ) : (
@@ -154,6 +155,7 @@ function ExpandedProofPanel({
               highlightQuote={source2?.quote.quote ?? null}
               highlightPage={source2?.quote.page ?? null}
               highlightValue={check.value2 != null ? String(check.value2) : null}
+              scrollBehavior="instant"
             />
           </div>
         ) : (

@@ -170,13 +170,18 @@ function ExpandedProofPanel({
 
 export default function ConsistencyReport({ checks, documents, shipmentId }: ConsistencyReportProps) {
   const [expandedCheckId, setExpandedCheckId] = React.useState<string | null>(null)
-  const savedScrollRef = React.useRef<number | null>(null)
+  const clickedRowRef = React.useRef<{ element: HTMLElement; viewportTop: number } | null>(null)
 
-  // Restore scroll position synchronously after DOM mutation (before paint)
+  // After DOM mutation, correct scroll so the clicked row stays at the same viewport position
   React.useLayoutEffect(() => {
-    if (savedScrollRef.current !== null) {
-      window.scrollTo({ top: savedScrollRef.current, behavior: 'instant' })
-      savedScrollRef.current = null
+    if (clickedRowRef.current) {
+      const { element, viewportTop: savedTop } = clickedRowRef.current
+      const newTop = element.getBoundingClientRect().top
+      const delta = newTop - savedTop
+      if (delta !== 0) {
+        window.scrollBy({ top: delta, behavior: 'instant' })
+      }
+      clickedRowRef.current = null
     }
   }, [expandedCheckId])
 
@@ -233,9 +238,10 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
               return (
                 <React.Fragment key={check.id}>
                   <tr
-                    onClick={() => {
+                    onClick={(e) => {
                       if (!canExpand) return
-                      savedScrollRef.current = window.scrollY
+                      const row = e.currentTarget as HTMLElement
+                      clickedRowRef.current = { element: row, viewportTop: row.getBoundingClientRect().top }
                       setExpandedCheckId(isExpanded ? null : check.id)
                     }}
                     className={`border-b border-border transition-colors ${

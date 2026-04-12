@@ -16,7 +16,7 @@ interface SourceQuote {
 
 interface ParsedDataViewProps {
   documents: ParsedDocumentData[]
-  onVerify?: (docId: string, quote: string, page: number) => void
+  onVerify?: (docId: string, quote: string, page: number, fieldValue: string) => void
 }
 
 const FIELDS = [
@@ -132,7 +132,7 @@ export default function ParsedDataView({ documents, onVerify }: ParsedDataViewPr
                     <td key={docType} className="px-3 py-1.5 text-xs">
                       {isClickable ? (
                         <button
-                          onClick={() => onVerify(docId, sourceQuote.quote, sourceQuote.page)}
+                          onClick={() => onVerify(docId, sourceQuote.quote, sourceQuote.page, formatted)}
                           className={`text-left hover:bg-blue-500/10 rounded px-1 -mx-1 py-0.5 -my-0.5 transition-colors group ${
                             formatted === '—' ? 'text-muted-foreground' : 'text-foreground'
                           }`}

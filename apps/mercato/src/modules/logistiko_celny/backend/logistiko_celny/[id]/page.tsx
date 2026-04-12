@@ -131,6 +131,7 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
   const [proofDocId, setProofDocId] = React.useState<string | null>(null)
   const [highlightQuote, setHighlightQuote] = React.useState<string | null>(null)
   const [highlightPage, setHighlightPage] = React.useState<number | null>(null)
+  const [highlightFieldValue, setHighlightFieldValue] = React.useState<string | null>(null)
   const [showPdfPreview, setShowPdfPreview] = React.useState(false)
 
   const loadData = React.useCallback(async () => {
@@ -163,11 +164,12 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
     window.open(url, '_blank')
   }
 
-  const handleVerify = (docId: string, quote: string, page: number) => {
+  const handleVerify = (docId: string, quote: string, page: number, fieldValue?: string) => {
     setShowPdfPreview(true)
     setProofDocId(docId)
     setHighlightQuote(quote)
     setHighlightPage(page)
+    setHighlightFieldValue(fieldValue ?? null)
   }
 
   // Auto-select first document for proof viewer when enabling preview
@@ -299,9 +301,11 @@ export default function CustomsDetailPage({ params }: { params: { id: string } }
                       setProofDocId(docId)
                       setHighlightQuote(null)
                       setHighlightPage(null)
+                      setHighlightFieldValue(null)
                     }}
                     highlightQuote={highlightQuote}
                     highlightPage={highlightPage}
+                    highlightValue={highlightFieldValue}
                   />
                 </div>
               )}

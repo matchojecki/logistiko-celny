@@ -129,6 +129,7 @@ function ExpandedProofPanel({
               onDocChange={() => {}}
               highlightQuote={source1?.quote.quote ?? null}
               highlightPage={source1?.quote.page ?? null}
+              highlightValue={check.value1 != null ? String(check.value1) : null}
             />
           </div>
         ) : (
@@ -152,6 +153,7 @@ function ExpandedProofPanel({
               onDocChange={() => {}}
               highlightQuote={source2?.quote.quote ?? null}
               highlightPage={source2?.quote.page ?? null}
+              highlightValue={check.value2 != null ? String(check.value2) : null}
             />
           </div>
         ) : (
@@ -224,7 +226,10 @@ export default function ConsistencyReport({ checks, documents, shipmentId }: Con
                   <tr
                     onClick={() => {
                       if (!canExpand) return
+                      // Save scroll position — DOM insertion of the 400px panel can cause browser scroll shift
+                      const scrollY = window.scrollY
                       setExpandedCheckId(isExpanded ? null : check.id)
+                      requestAnimationFrame(() => window.scrollTo({ top: scrollY }))
                     }}
                     className={`border-b border-border transition-colors ${
                       check.status === 'mismatch' ? 'bg-red-500/10' :

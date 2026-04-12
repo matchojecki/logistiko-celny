@@ -15,6 +15,7 @@ interface PdfProofViewerProps {
   onDocChange: (docId: string) => void
   highlightQuote: string | null
   highlightPage: number | null
+  highlightValue?: string | null
 }
 
 interface TextItem {
@@ -98,49 +99,100 @@ function matchToRects(
   return rects
 }
 
-function findTextHighlights(
+/** Strategy 1: exact substring match — find best occurrence (word-bounded, last) */
+function tryExactMatch(
+  concatenated: string,
+  search: string,
   textItems: TextItem[],
-  quote: string,
   scale: number,
   pageHeightPts: number,
 ): HighlightRect[] {
-  if (!quote || textItems.length === 0) return []
+  const positions = findAllOccurrences(concatenated, search)
+  if (positions.length === 0) return []
 
-  const normalizedQuote = normalizeText(quote)
+  const wordBounded = positions.filter((p) => isWordBounded(concatenated, p, p + search.length))
+  // Prefer word-bounded matches; take the last one (data appears after headers)
+  const bestMatch = wordBounded.length > 0
+    ? wordBounded[wordBounded.length - 1]
+    : positions[positions.length - 1]
+  return matchToRects(textItems, bestMatch, search.length, scale, pageHeightPts)
+}
 
-  // Too short to match reliably — skip highlighting
-  if (normalizedQuote.length < 3) return []
+/** Strategy 2: word-sequence matching — find contiguous run of text items with best word overlap */
+function tryWordSequenceMatch(
+  textItems: TextItem[],
+  searchWords: string[],
+  scale: number,
+  pageHeightPts: number,
+): HighlightRect[] {
+  if (searchWords.length === 0) return []
+
+  let bestScore = 0
+  let bestStart = -1
+  let bestEnd = -1
+
+  // Sliding window: try each starting text item, expand to cover matching words
+  for (let start = 0; start < textItems.length; start++) {
+    let matchedWords = 0
+    const windowWords = new Set<string>()
+
+    for (let end = start; end < Math.min(start + searchWords.length + 3, textItems.length); end++) {
+      const itemWords = normalizeText(textItems[end].str).split(/\s+/).filter((w) => w.length > 0)
+      for (const w of itemWords) windowWords.add(w)
+
+      matchedWords = searchWords.filter((sw) => windowWords.has(sw)).length
+      const score = matchedWords / searchWords.length
+
+      if (score > bestScore) {
+        bestScore = score
+        bestStart = start
+        bestEnd = end
+      }
+    }
+  }
+
+  // Require at least 50% of words to match
+  if (bestScore < 0.5 || bestStart < 0) return []
+
+  const rects: HighlightRect[] = []
+  for (let idx = bestStart; idx <= bestEnd; idx++) {
+    rects.push(itemToRect(textItems[idx], scale, pageHeightPts))
+  }
+  return rects
+}
+
+function findTextHighlights(
+  textItems: TextItem[],
+  quote: string | null,
+  scale: number,
+  pageHeightPts: number,
+  fallbackValue?: string | null,
+): HighlightRect[] {
+  if (textItems.length === 0) return []
 
   const concatenated = normalizeText(textItems.map((item) => item.str).join(' '))
 
-  // Strategy 1: find all exact substring matches, prefer word-bounded, take last
-  const positions = findAllOccurrences(concatenated, normalizedQuote)
-  if (positions.length > 0) {
-    const wordBounded = positions.filter((p) => isWordBounded(concatenated, p, p + normalizedQuote.length))
-    // Prefer word-bounded matches; take the last one (data appears after headers)
-    const bestMatch = wordBounded.length > 0
-      ? wordBounded[wordBounded.length - 1]
-      : positions[positions.length - 1]
-    return matchToRects(textItems, bestMatch, normalizedQuote.length, scale, pageHeightPts)
-  }
+  // Try with quote first, then fallback value
+  const candidates = [quote, fallbackValue].filter(
+    (text): text is string => typeof text === 'string' && normalizeText(text).length >= 3,
+  )
 
-  // Strategy 2: word-level fuzzy matching — require all significant words to match
-  const quoteWords = normalizedQuote.split(' ').filter((w) => w.length > 2)
-  if (quoteWords.length < 2) return []
+  for (const candidate of candidates) {
+    const normalized = normalizeText(candidate)
 
-  const rects: HighlightRect[] = []
-  for (const item of textItems) {
-    const normalizedItem = normalizeText(item.str)
-    // Check each word with word-boundary awareness (not substring of longer word)
-    const matchCount = quoteWords.filter((word) => {
-      const wordRegex = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)
-      return wordRegex.test(normalizedItem)
-    }).length
-    if (matchCount >= Math.ceil(quoteWords.length * 0.6)) {
-      rects.push(itemToRect(item, scale, pageHeightPts))
+    // Strategy 1: exact substring match
+    const exactRects = tryExactMatch(concatenated, normalized, textItems, scale, pageHeightPts)
+    if (exactRects.length > 0) return exactRects
+
+    // Strategy 2: word-sequence match (handles spacing/punctuation differences)
+    const words = normalized.split(/\s+/).filter((w) => w.length > 1)
+    if (words.length >= 2) {
+      const seqRects = tryWordSequenceMatch(textItems, words, scale, pageHeightPts)
+      if (seqRects.length > 0) return seqRects
     }
   }
-  return rects
+
+  return []
 }
 
 export default function PdfProofViewer({
@@ -150,6 +202,7 @@ export default function PdfProofViewer({
   onDocChange,
   highlightQuote,
   highlightPage,
+  highlightValue,
 }: PdfProofViewerProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const containerRef = React.useRef<HTMLDivElement>(null)
@@ -293,29 +346,32 @@ export default function PdfProofViewer({
           setIsScanned(textItems.length < 5)
         }
 
-        // Find highlights if we have a quote and we're on the right page
-        if (!cancelled && highlightQuote && currentPage === (highlightPage ?? 1)) {
+        // Find highlights if we have a quote/value and we're on the right page
+        const hasHighlightSource = highlightQuote || highlightValue
+        if (!cancelled && hasHighlightSource && currentPage === (highlightPage ?? 1)) {
           const rects = findTextHighlights(
             textItems,
             highlightQuote,
             scale,
             unscaledViewport.height,
+            highlightValue,
           )
           setHighlights(rects)
-          // Scroll the first highlight into view
+          // Scroll the first highlight into view within this viewer's scroll area
           if (rects.length > 0 && containerRef.current) {
             const scrollContainer = containerRef.current
-            const firstRect = rects[0]
-            // Account for notices/overlays above the canvas wrapper
-            const canvasWrapperTop = canvasRef.current?.parentElement?.offsetTop ?? 0
-            // Center the highlight in the visible area (both axes for zoom support)
-            const targetX = firstRect.left + firstRect.width / 2 - scrollContainer.clientWidth / 2
-            const targetY = canvasWrapperTop + firstRect.top + firstRect.height / 2 - scrollContainer.clientHeight / 2
-            setTimeout(() => scrollContainer.scrollTo({
-              left: Math.max(0, targetX),
-              top: Math.max(0, targetY),
-              behavior: 'smooth',
-            }), 50)
+            // Only scroll if container actually has scrollable overflow
+            if (scrollContainer.scrollHeight > scrollContainer.clientHeight || scrollContainer.scrollWidth > scrollContainer.clientWidth) {
+              const firstRect = rects[0]
+              const canvasWrapperTop = canvasRef.current?.parentElement?.offsetTop ?? 0
+              const targetX = firstRect.left + firstRect.width / 2 - scrollContainer.clientWidth / 2
+              const targetY = canvasWrapperTop + firstRect.top + firstRect.height / 2 - scrollContainer.clientHeight / 2
+              requestAnimationFrame(() => scrollContainer.scrollTo({
+                left: Math.max(0, targetX),
+                top: Math.max(0, targetY),
+                behavior: 'smooth',
+              }))
+            }
           }
         } else if (!cancelled) {
           setHighlights([])
@@ -339,7 +395,7 @@ export default function PdfProofViewer({
         renderTaskRef.current = null
       }
     }
-  }, [activeDocId, pdfDataCache, currentPage, highlightQuote, highlightPage, zoomLevel]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeDocId, pdfDataCache, currentPage, highlightQuote, highlightPage, highlightValue, zoomLevel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (documents.length === 0) {
     return (
@@ -403,10 +459,10 @@ export default function PdfProofViewer({
         )}
 
         {/* Quote overlay when highlighting */}
-        {highlightQuote && activeDocId && !loading && (
+        {(highlightQuote || highlightValue) && activeDocId && !loading && (
           <div className="mx-2 mt-2 rounded border border-blue-500/30 bg-blue-500/10 px-3 py-1.5">
             <p className="text-xs text-blue-300 font-mono">
-              &ldquo;{highlightQuote}&rdquo;
+              &ldquo;{highlightQuote ?? highlightValue}&rdquo;
             </p>
           </div>
         )}
